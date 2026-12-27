@@ -178,10 +178,10 @@ export function ActionCard({
     extraTranslations[lang] || payload.translations[lang] || payload.translations["en-HI"];
 
   async function handleSelectLanguage(target: SupportedLangCode) {
-    setLang(target);
     setTranslateNote("");
 
     if (extraTranslations[target] || payload.translations[target] || target === "en-HI") {
+      setLang(target);
       return;
     }
 
@@ -193,6 +193,8 @@ export function ActionCard({
       return;
     }
 
+    const prevLang = lang;
+    setLang(target);
     setTranslating(true);
     try {
       const base = payload.translations["en-HI"];
@@ -213,8 +215,8 @@ export function ActionCard({
       });
       const data = (await res.json()) as Partial<TranslateResponse> & { error?: string };
       if (!res.ok || !data.translatedStep) {
-        setTranslateNote(data.error || "Translation failed; showing Hinglish original.");
-        setLang("en-HI");
+        setTranslateNote(data.error || "Translation failed; keeping previous language.");
+        setLang(prevLang);
         return;
       }
       setExtraTranslations((prev) => ({
@@ -232,8 +234,8 @@ export function ActionCard({
           : "Translated live via mayura:v1."
       );
     } catch {
-      setTranslateNote("Network error translating; showing Hinglish original.");
-      setLang("en-HI");
+      setTranslateNote("Network error translating; keeping previous language.");
+      setLang(prevLang);
     } finally {
       setTranslating(false);
     }
@@ -544,7 +546,7 @@ export function ActionCard({
               <button
                 type="button"
                 className="btn-tonal"
-                disabled={speaking}
+                disabled={speaking || translating}
                 onClick={() => void handlePlayNudge()}
               >
                 {playingWave ? <StopIcon /> : <PlayIcon />}

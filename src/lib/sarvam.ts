@@ -1,9 +1,9 @@
+import { SarvamAI, SarvamAIClient, SarvamAIError, SarvamAITimeoutError } from "sarvamai";
 import { mapUpstreamStatus, SarvamHttpError } from "./guard";
 import { DEFAULT_KEYTERMS } from "./fixtures";
 import type { ActionPayload, PrismRoute, SarvamTranslateCode } from "./types";
 
-const BASE_URL = "https://api.sarvam.ai";
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_SECONDS = 15;
 
 export const MODELS = {
   stt: "saaras:v4",
@@ -13,57 +13,103 @@ export const MODELS = {
   translate: "mayura:v1",
 } as const;
 
-export const DEFAULT_TTS_SPEAKER = process.env.SARVAM_TTS_SPEAKER?.trim() || "shubh_enhi_ads";
+const DEFAULT_TTS_SPEAKER_FALLBACK: SarvamAI.TextToSpeechSpeaker = "shubh_enhi_ads";
+const VALID_TTS_SPEAKERS = new Set<string>(Object.values(SarvamAI.TextToSpeechSpeaker));
 
-function authHeaders(apiKey: string, extra?: Record<string, string>): HeadersInit {
-  return {
-    "api-subscription-key": apiKey,
-    ...extra,
-  };
-}
-
-async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    throw mapUpstreamStatus(res.status);
+function resolveTtsSpeaker(raw: string | undefined): SarvamAI.TextToSpeechSpeaker {
+  const candidate = raw?.trim();
+  if (candidate && VALID_TTS_SPEAKERS.has(candidate)) {
+    return candidate as SarvamAI.TextToSpeechSpeaker;
   }
-
-  return (await res.json()) as T;
+  return DEFAULT_TTS_SPEAKER_FALLBACK;
 }
 
-interface SaarasResponse {
-  request_id?: string;
-  transcript?: string;
-  language_code?: string | null;
-  language_probability?: number | null;
+export const DEFAULT_TTS_SPEAKER: SarvamAI.TextToSpeechSpeaker = resolveTtsSpeaker(
+  process.env.SARVAM_TTS_SPEAKER
+);
+
+function createClient(apiKey: string): SarvamAIClient {
+  return new SarvamAIClient({
+    apiSubscriptionKey: apiKey,
+    timeoutInSeconds: TIMEOUT_SECONDS,
+    maxRetries: 0,
+  });
+}
+
+async function withSdkErrors<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof SarvamHttpError) {
+      throw err;
+    }
+    if (err instanceof SarvamAITimeoutError) {
+      throw new SarvamHttpError(504, "Sarvam API timed out after 15s. Try again or use Demo Sample mode.");
+    }
+    if (err instanceof SarvamAIError && typeof err.statusCode === "number") {
+      throw mapUpstreamStatus(err.statusCode);
+    }
+    throw err;
+  }
+}
+
+const ALLOWED_AUDIO_EXTENSIONS: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/mp4": "mp4",
+  "audio/x-m4a": "m4a",
+  "audio/m4a": "m4a",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/flac": "flac",
+  "audio/aac": "aac",
+};
+
+function sanitizeAudioUpload(rawType: string): { contentType: string; filename: string } {
+  const baseType = rawType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!baseType || baseType === "application/octet-stream") {
+    return { contentType: "audio/webm", filename: "excuse.webm" };
+  }
+  if (!Object.hasOwn(ALLOWED_AUDIO_EXTENSIONS, baseType)) {
+    throw new SarvamHttpError(
+      400,
+      "Unsupported audio format. Record or upload webm, mp4, m4a, ogg, wav, mp3, flac, or aac."
+    );
+  }
+  return {
+    contentType: baseType,
+    filename: `excuse.${ALLOWED_AUDIO_EXTENSIONS[baseType]}`,
+  };
 }
 
 export async function transcribeAudio(
   apiKey: string,
   fileBlob: Blob,
-  fileName: string
+  _fileName?: string
 ): Promise<{
   transcript: string;
   languageCode: string | null;
   languageProbability: number | null;
   requestId?: string;
 }> {
-  const form = new FormData();
-  form.append("file", fileBlob, fileName);
-  form.append("model", MODELS.stt);
-  form.append("mode", "codemix");
-  form.append("keyterms", JSON.stringify(DEFAULT_KEYTERMS));
+  const { contentType, filename } = sanitizeAudioUpload(fileBlob.type);
+  const client = createClient(apiKey);
+  const buffer = await fileBlob.arrayBuffer();
 
-  const data = await fetchJson<SaarasResponse>(`${BASE_URL}/speech-to-text`, {
-    method: "POST",
-    headers: authHeaders(apiKey),
-    body: form,
-  });
+  const data = await withSdkErrors(() =>
+    client.speechToText.transcribe({
+      file: {
+        data: buffer,
+        filename,
+        contentType,
+      },
+      model: MODELS.stt,
+      mode: "codemix",
+      keyterms: [...DEFAULT_KEYTERMS],
+    })
+  );
 
   const transcript = (data.transcript ?? "").trim();
   if (!transcript) {
@@ -73,28 +119,11 @@ export async function transcribeAudio(
   return {
     transcript,
     languageCode: data.language_code ?? null,
-    languageProbability: typeof data.language_probability === "number" ? data.language_probability : null,
-    requestId: data.request_id,
-  };
-}
-
-interface PrismResponse {
-  model: string;
-  answers: {
-    should_do_now?: { type: "noul"; noul?: number };
-    blocker_type?: {
-      type: "choice";
-      choice?: string;
-      confidence?: number;
-      probabilities?: Record<string, number>;
-    };
-    friction_level?: {
-      type: "score";
-      score?: number;
-      confidence?: number;
-      legend?: Record<string, string>;
-      probabilities?: Record<string, number>;
-    };
+    languageProbability:
+      typeof data.language_probability === "number" && Number.isFinite(data.language_probability)
+        ? data.language_probability
+        : null,
+    requestId: data.request_id ?? undefined,
   };
 }
 
@@ -123,74 +152,91 @@ export async function triageWithPrism(
   routeBadge: string;
   prismSummary: string;
 }> {
-  const body = {
-    model: MODELS.prism,
-    state: excuse,
-    questions: {
-      should_do_now: {
-        type: "noul",
-        instructions: "Can the user make meaningful progress on this in 2 minutes right now?",
-      },
-      blocker_type: {
-        type: "choice",
-        instructions: "What is the main reason the user is stuck?",
-        criteria: {
-          overwhelm: "Task feels too big or vague to start",
-          fear_or_social: "Avoiding awkward message, call, or judgment",
-          distraction: "Scrolling, fatigue, or low-friction habit loop",
-          missing_info: "Needs a fact, link, or decision before starting",
+  const client = createClient(apiKey);
+
+  const data = await withSdkErrors(() =>
+    client.decisions.create({
+      model: MODELS.prism,
+      state: excuse,
+      questions: {
+        should_do_now: {
+          type: "noul",
+          instructions: "Can the user make meaningful progress on this in 2 minutes right now?",
+        },
+        blocker_type: {
+          type: "choice",
+          instructions: "What is the main reason the user is stuck?",
+          criteria: {
+            overwhelm: "Task feels too big or vague to start",
+            fear_or_social: "Avoiding awkward message, call, or judgment",
+            distraction: "Scrolling, fatigue, or low-friction habit loop",
+            missing_info: "Needs a fact, link, or decision before starting",
+          },
+        },
+        friction_level: {
+          type: "score",
+          instructions: "Rate how hard it feels to start right now.",
+          criteria: ["trivial", "low", "moderate", "high", "very_high"],
         },
       },
-      friction_level: {
-        type: "score",
-        instructions: "Rate how hard it feels to start right now.",
-        criteria: ["trivial", "low", "moderate", "high", "very_high"],
-      },
-    },
-  };
+    })
+  );
 
-  const data = await fetchJson<PrismResponse>(`${BASE_URL}/v2/systemone`, {
-    method: "POST",
-    headers: authHeaders(apiKey, { "Content-Type": "application/json" }),
-    body: JSON.stringify(body),
-  });
+  const shouldAns = data.answers?.should_do_now;
+  const blockerAns = data.answers?.blocker_type;
+  const frictionAns = data.answers?.friction_level;
 
-  const noul = data.answers?.should_do_now?.noul ?? 0.75;
+  const noul =
+    shouldAns?.type === "noul" &&
+    typeof shouldAns.noul === "number" &&
+    Number.isFinite(shouldAns.noul)
+      ? shouldAns.noul
+      : 0.75;
   const shouldDoNowPct = Math.round(Math.max(0, Math.min(1, noul)) * 100);
-  const blockerType = data.answers?.blocker_type?.choice || "overwhelm";
-  const probs = data.answers?.blocker_type?.probabilities || {};
+  const rawBlocker = blockerAns?.type === "choice" ? blockerAns.choice : undefined;
+  const blockerType =
+    rawBlocker && Object.hasOwn(BLOCKER_LABELS, rawBlocker) ? rawBlocker : "overwhelm";
+  const probs = blockerAns?.type === "choice" ? blockerAns.probabilities || {} : {};
 
   const prismRoutes: PrismRoute[] = Object.entries(BLOCKER_LABELS)
-    .map(([key, label]) => ({
-      label,
-      pct: Math.round((probs[key] ?? (key === blockerType ? 0.6 : 0.13)) * 100),
-    }))
+    .map(([key, label]) => {
+      const rawProb = Object.hasOwn(probs, key) ? probs[key] : undefined;
+      const prob =
+        typeof rawProb === "number" && Number.isFinite(rawProb)
+          ? rawProb
+          : key === blockerType
+            ? 0.6
+            : 0.13;
+      return {
+        label,
+        pct: Math.round(prob * 100),
+      };
+    })
     .sort((a, b) => b.pct - a.pct)
     .slice(0, 3);
 
-  const rawScore = data.answers?.friction_level?.score ?? 3;
+  const rawScore =
+    frictionAns?.type === "score" &&
+    typeof frictionAns.score === "number" &&
+    Number.isFinite(frictionAns.score)
+      ? frictionAns.score
+      : 3;
   // Map 0..4 scale to 2..9/10 for crisp readability
   const frictionBefore = Math.max(2, Math.min(10, Math.round((rawScore / 4) * 8) + 2));
 
-  const legend = data.answers?.friction_level?.legend;
-  const levelLabel = legend?.[String(Math.round(rawScore))] ?? "moderate";
+  const legend = frictionAns?.type === "score" ? frictionAns.legend : undefined;
+  const levelKey = String(Math.round(rawScore));
+  const levelLabel = legend && Object.hasOwn(legend, levelKey) ? legend[levelKey] : "moderate";
+  const routeBadge = Object.hasOwn(ROUTE_BADGES, blockerType) ? ROUTE_BADGES[blockerType] : "Quick Win";
 
   return {
     shouldDoNowPct,
     blockerType,
     frictionBefore,
     prismRoutes,
-    routeBadge: ROUTE_BADGES[blockerType] || "Quick Win",
+    routeBadge,
     prismSummary: `Blocker: ${blockerType.replace(/_/g, " ")} · Starting friction: ${levelLabel} (${shouldDoNowPct}% ready for a 2-min move).`,
   };
-}
-
-interface ChatCompletionResponse {
-  choices?: Array<{
-    message?: {
-      content?: string;
-    };
-  }>;
 }
 
 interface GeneratedPlan {
@@ -240,6 +286,7 @@ export async function generateActionPlan(
   prism: Awaited<ReturnType<typeof triageWithPrism>>,
   detectedLang?: string | null
 ): Promise<ActionPayload> {
+  const client = createClient(apiKey);
   const systemPrompt = [
     "You are BolKeKaro, a practical Indian anti-procrastination coach.",
     "Reply with valid JSON ONLY (no markdown fences, no commentary) using these exact keys:",
@@ -253,10 +300,8 @@ export async function generateActionPlan(
     "- spoken_nudge: punchy encouraging spoken line, MAX 160 characters.",
   ].join("\n");
 
-  const data = await fetchJson<ChatCompletionResponse>(`${BASE_URL}/v2/chat/completions`, {
-    method: "POST",
-    headers: authHeaders(apiKey, { "Content-Type": "application/json" }),
-    body: JSON.stringify({
+  const data = await withSdkErrors(() =>
+    client.chat.completionsV2({
       model: MODELS.chat,
       temperature: 0.4,
       max_tokens: 350,
@@ -272,8 +317,8 @@ export async function generateActionPlan(
           }),
         },
       ],
-    }),
-  });
+    })
+  );
 
   const content = data.choices?.[0]?.message?.content ?? "";
   const plan = parsePlanJson(content, excuse);
@@ -312,28 +357,22 @@ export async function generateActionPlan(
   };
 }
 
-interface TtsResponse {
-  request_id?: string;
-  audios?: string[];
-}
-
 export async function synthesizeSpeech(
   apiKey: string,
   text: string,
   languageCode: SarvamTranslateCode
 ): Promise<{ audioBase64: string; model: string; speaker: string }> {
+  const client = createClient(apiKey);
   const speaker = DEFAULT_TTS_SPEAKER;
-  const data = await fetchJson<TtsResponse>(`${BASE_URL}/text-to-speech`, {
-    method: "POST",
-    headers: authHeaders(apiKey, { "Content-Type": "application/json" }),
-    body: JSON.stringify({
+  const data = await withSdkErrors(() =>
+    client.textToSpeech.convert({
       text,
       language_code: languageCode, // NOT target_language_code!
       model: MODELS.tts, // Always explicit (omitting defaults to v3)
       speaker, // Always explicit for bulbul:v4-flash
       output_audio_codec: "mp3",
-    }),
-  });
+    })
+  );
 
   const audioBase64 = data.audios?.[0];
   if (!audioBase64) {
@@ -347,29 +386,22 @@ export async function synthesizeSpeech(
   };
 }
 
-interface TranslateApiResponse {
-  request_id?: string;
-  translated_text?: string;
-  source_language_code?: string;
-}
-
 export async function translateText(
   apiKey: string,
   input: string,
   targetLanguageCode: SarvamTranslateCode,
   sourceLanguageCode: "auto" | SarvamTranslateCode = "auto"
 ): Promise<string> {
-  const data = await fetchJson<TranslateApiResponse>(`${BASE_URL}/translate`, {
-    method: "POST",
-    headers: authHeaders(apiKey, { "Content-Type": "application/json" }),
-    body: JSON.stringify({
+  const client = createClient(apiKey);
+  const data = await withSdkErrors(() =>
+    client.text.translate({
       input,
       source_language_code: sourceLanguageCode,
       target_language_code: targetLanguageCode,
       model: MODELS.translate,
-      mode: targetLanguageCode === "en-IN" ? "modern-colloquial" : "modern-colloquial",
-    }),
-  });
+      mode: "modern-colloquial",
+    })
+  );
 
   return (data.translated_text ?? input).trim();
 }

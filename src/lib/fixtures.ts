@@ -220,8 +220,9 @@ export const DEMO_SAMPLES: ActionPayload[] = [
 ];
 
 function truncateAtWord(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  const sliced = text.slice(0, maxLen);
+  const codePoints = Array.from(text);
+  if (codePoints.length <= maxLen) return text;
+  const sliced = codePoints.slice(0, maxLen).join("");
   const lastSpace = sliced.lastIndexOf(" ");
   const base = lastSpace > maxLen * 0.4 ? sliced.slice(0, lastSpace) : sliced;
   return `${base.trimEnd().replace(/[,.;:!?]+$/, "")}…`;

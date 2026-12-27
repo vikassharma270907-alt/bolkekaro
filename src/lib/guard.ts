@@ -47,27 +47,31 @@ export function resolveApiKey(req: NextRequest): string | null {
   return null;
 }
 
-function parseRightmostIp(value: string | null): string | null {
+function parseIpHop(value: string | null, pick: "leftmost" | "rightmost"): string | null {
   if (!value) return null;
   const parts = value
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
-  return parts.length > 0 ? parts[parts.length - 1] : null;
+  if (parts.length === 0) return null;
+  return pick === "leftmost" ? parts[0] : parts[parts.length - 1];
 }
 
 export function extractClientIp(req: Pick<Request, "headers">): string {
-  const candidates: Array<string | null> = [];
+  const candidates: Array<{ value: string | null; pick: "leftmost" | "rightmost" }> = [];
   if (process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV)) {
-    candidates.push(req.headers.get("x-vercel-forwarded-for"));
+    candidates.push({ value: req.headers.get("x-vercel-forwarded-for"), pick: "leftmost" });
   }
   if (process.env.TRUST_CF_CONNECTING_IP === "1") {
-    candidates.push(req.headers.get("cf-connecting-ip"));
+    candidates.push({ value: req.headers.get("cf-connecting-ip"), pick: "leftmost" });
   }
-  candidates.push(req.headers.get("x-real-ip"), req.headers.get("x-forwarded-for"));
+  candidates.push(
+    { value: req.headers.get("x-real-ip"), pick: "rightmost" },
+    { value: req.headers.get("x-forwarded-for"), pick: "rightmost" }
+  );
 
-  for (const raw of candidates) {
-    const ip = parseRightmostIp(raw);
+  for (const { value, pick } of candidates) {
+    const ip = parseIpHop(value, pick);
     if (ip) {
       return ip;
     }
