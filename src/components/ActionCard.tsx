@@ -119,6 +119,18 @@ export function ActionCard({
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (waveTimerRef.current !== null) {
+      window.clearTimeout(waveTimerRef.current);
+      waveTimerRef.current = null;
+    }
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
     setLang("en-HI");
     setExtraTranslations({});
     setTranslateNote("");
@@ -128,6 +140,7 @@ export function ActionCard({
     setDoneFeedback("");
     setCopied(false);
     setCopyStatus("");
+    setPlayingWave(false);
     setNudgeNote("");
   }, [payload.id, payload.input]);
 
@@ -236,9 +249,15 @@ export function ActionCard({
   }
 
   async function handlePlayNudge() {
-    if (playingWave && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+    if (playingWave) {
+      if (waveTimerRef.current !== null) {
+        window.clearTimeout(waveTimerRef.current);
+        waveTimerRef.current = null;
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      }
       setPlayingWave(false);
       setNudgeNote("Playback stopped.");
       return;

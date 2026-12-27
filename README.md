@@ -3,6 +3,9 @@
 **Bol do. 2 minute mein shuru.**
 Built for the **Sarvam Year-End Hackathon 2026** (Resolution 05: *Stop Procrastinating*).
 
+- **Live Demo (Demo Sample mode / Judge BYO Key):** [https://bolkekaro.vercel.app](https://bolkekaro.vercel.app)
+- **GitHub Repository:** [https://github.com/vikassharma270907-alt/bolkekaro](https://github.com/vikassharma270907-alt/bolkekaro)
+
 Turn one messy spoken or typed Hinglish excuse into:
 1. **Calibrated triage** (`sarvam-prism`: should you act now, blocker type, starting friction)
 2. **One 2-minute micro-step + copy-ready draft** (`sarvam-105b-conversations`)

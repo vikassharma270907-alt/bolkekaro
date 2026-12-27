@@ -30,6 +30,33 @@ function MicIcon() {
   );
 }
 
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const PREFERRED_AUDIO_TYPES = [
+  "audio/webm;codecs=opus",
+  "audio/webm",
+  "audio/mp4",
+  "audio/ogg;codecs=opus",
+];
+
+function pickAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return undefined;
+  }
+  return PREFERRED_AUDIO_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+}
+
+function audioExtension(mimeType: string): string {
+  const lower = mimeType.toLowerCase();
+  if (lower.includes("mp4") || lower.includes("m4a")) return "mp4";
+  if (lower.includes("ogg")) return "ogg";
+  if (lower.includes("wav")) return "wav";
+  return "webm";
+}
+
+function stopStreamTracks(stream: MediaStream | null) {
+  stream?.getTracks().forEach((t) => t.stop());
+}
+
 export function ExcuseInput({
   selectedSampleId,
   customText,
@@ -48,25 +75,42 @@ export function ExcuseInput({
   const [detectedLang, setDetectedLang] = useState<string | undefined>(undefined);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const tickRef = useRef<number | null>(null);
+  const discardOnStopRef = useRef(false);
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
+    discardOnStopRef.current = false;
     return () => {
-      if (tickRef.current !== null) window.clearInterval(tickRef.current);
-      if (recorderRef.current && recorderRef.current.state !== "inactive") {
-        recorderRef.current.stop();
+      discardOnStopRef.current = true;
+      if (tickRef.current !== null) {
+        window.clearInterval(tickRef.current);
+        tickRef.current = null;
       }
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // Ignore recorder shutdown errors during unmount
+        }
+      }
+      stopStreamTracks(streamRef.current);
+      streamRef.current = null;
     };
   }, []);
 
-  async function uploadAudio(blob: Blob) {
+  async function uploadAudio(blob: Blob, fileName: string) {
+    if (blob.size > MAX_AUDIO_BYTES) {
+      setMicStatus("Audio clip is over 2 MB (~15s). Keep it shorter and try again.");
+      return;
+    }
     setTranscribing(true);
     setMicStatus("Transcribing with saaras:v4 (codemix)...");
     try {
       const form = new FormData();
-      form.append("file", blob, "excuse.webm");
+      form.append("file", blob, fileName);
       const headers: HeadersInit = byoKey ? { "x-sarvam-key": byoKey } : {};
       const res = await fetch("/api/transcribe", {
         method: "POST",
@@ -114,31 +158,57 @@ export function ExcuseInput({
       return;
     }
 
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      if (discardOnStopRef.current) {
+        stopStreamTracks(stream);
+        streamRef.current = null;
+        return;
+      }
+
+      const preferredType = pickAudioMimeType();
+      const recorder = preferredType
+        ? new MediaRecorder(stream, { mimeType: preferredType })
+        : new MediaRecorder(stream);
       chunksRef.current = [];
       recorderRef.current = recorder;
 
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
+      const cleanupRecorder = () => {
+        stopStreamTracks(stream);
+        if (streamRef.current === stream) streamRef.current = null;
         if (tickRef.current !== null) {
           window.clearInterval(tickRef.current);
           tickRef.current = null;
         }
         setRecording(false);
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+      };
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onerror = () => {
+        cleanupRecorder();
+        if (!discardOnStopRef.current) {
+          setMicStatus("Recording failed. Try again or type your excuse above.");
+        }
+      };
+
+      recorder.onstop = () => {
+        cleanupRecorder();
+        if (discardOnStopRef.current) return;
+        const mimeType = recorder.mimeType || preferredType || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: mimeType });
         if (blob.size > 0) {
-          void uploadAudio(blob);
+          void uploadAudio(blob, `excuse.${audioExtension(mimeType)}`);
         } else {
           setMicStatus("Empty clip captured. Try holding record for 2 seconds.");
         }
       };
 
+      discardOnStopRef.current = false;
       setMicSeconds(0);
       setMicStatus("Recording... max 15s (click Stop to transcribe).");
       setRecording(true);
@@ -154,6 +224,13 @@ export function ExcuseInput({
         });
       }, 1000);
     } catch {
+      stopStreamTracks(stream);
+      if (streamRef.current === stream) streamRef.current = null;
+      if (tickRef.current !== null) {
+        window.clearInterval(tickRef.current);
+        tickRef.current = null;
+      }
+      setRecording(false);
       setMicStatus("Microphone permission denied. Pick a sample note or type your excuse above.");
     }
   }

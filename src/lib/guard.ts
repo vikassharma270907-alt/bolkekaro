@@ -50,6 +50,11 @@ export function checkRateLimit(req: NextRequest): void {
     req.headers.get("x-real-ip")?.trim() ||
     "local";
   const now = Date.now();
+  if (hitsByIp.size >= 500) {
+    for (const [k, v] of hitsByIp) {
+      if (v.resetAt <= now) hitsByIp.delete(k);
+    }
+  }
   const current = hitsByIp.get(ip);
 
   if (!current || current.resetAt <= now) {
