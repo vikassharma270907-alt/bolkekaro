@@ -20,6 +20,7 @@ interface ActionCardProps {
   isLiveAvailable: boolean;
   byoKey: string;
   streak: number;
+  isCompleted: boolean;
   onCompleteWin: () => void;
   onAnotherNote: () => void;
 }
@@ -97,6 +98,7 @@ export function ActionCard({
   isLiveAvailable,
   byoKey,
   streak,
+  isCompleted,
   onCompleteWin,
   onAnotherNote,
 }: ActionCardProps) {
@@ -109,7 +111,6 @@ export function ActionCard({
 
   const [timerSeconds, setTimerSeconds] = useState(120);
   const [timerRunning, setTimerRunning] = useState(false);
-  const [completed, setCompleted] = useState(false);
   const [doneFeedback, setDoneFeedback] = useState("");
   const [copied, setCopied] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
@@ -140,13 +141,12 @@ export function ActionCard({
     setTranslateNote("");
     setTimerSeconds(120);
     setTimerRunning(false);
-    setCompleted(false);
     setDoneFeedback("");
     setCopied(false);
     setCopyStatus("");
     setPlayingWave(false);
     setNudgeNote("");
-  }, [payload.id, payload.input]);
+  }, [payload.id, payload.input, payload.source]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -187,9 +187,7 @@ export function ActionCard({
 
     if (!isLiveAvailable && !byoKey) {
       const label = LANGUAGE_OPTIONS.find((o) => o.code === target)?.label || target;
-      setTranslateNote(
-        `Add SARVAM_API_KEY (or Judge BYO Key) to translate live into ${label} with mayura:v1.`
-      );
+      setTranslateNote(`Live ${label} needs SARVAM_API_KEY.`);
       return;
     }
 
@@ -492,21 +490,20 @@ export function ActionCard({
           <div className="done-row">
             <button
               type="button"
-              className={`btn-complete${completed ? " done" : ""}`}
-              disabled={completed}
+              className={`btn-complete${isCompleted ? " done" : ""}`}
+              disabled={isCompleted}
               onClick={() => {
-                if (completed) return;
+                if (isCompleted) return;
                 setTimerRunning(false);
-                setCompleted(true);
                 onCompleteWin();
                 setDoneFeedback(`Nice! Win #${streak + 1} logged (session only).`);
               }}
             >
               <CheckIcon />
-              {completed ? "Win logged" : "Mark done"}
+              {isCompleted ? "Win logged" : "Mark done"}
             </button>
             <span className="done-feedback" role="status" aria-live="polite">
-              {doneFeedback}
+              {doneFeedback || (isCompleted ? "Win already logged (session only)." : "")}
             </span>
           </div>
         </article>

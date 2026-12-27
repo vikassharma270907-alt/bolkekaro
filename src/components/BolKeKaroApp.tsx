@@ -10,6 +10,10 @@ import type { ActionPayload } from "@/lib/types";
 
 type Screen = "capture" | "pipeline" | "action";
 
+function getActionCardKey(payload: ActionPayload): string {
+  return `${payload.id}::${payload.source}::${payload.input}`;
+}
+
 function StepCheckIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -32,6 +36,7 @@ export function BolKeKaroApp() {
   const [unlocked, setUnlocked] = useState(false);
 
   const [streak, setStreak] = useState(0);
+  const [completedCardKeys, setCompletedCardKeys] = useState<string[]>([]);
   const [isServerKeyConfigured, setIsServerKeyConfigured] = useState(false);
   const [byoKey, setByoKey] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -53,6 +58,16 @@ export function BolKeKaroApp() {
   }, []);
 
   const isLiveMode = isServerKeyConfigured || byoKey.length > 0;
+  const activeCardKey = getActionCardKey(activePayload);
+  const isActiveCardCompleted = completedCardKeys.includes(activeCardKey);
+
+  function handleCompleteWin() {
+    if (isActiveCardCompleted) return;
+    setCompletedCardKeys((prev) =>
+      prev.includes(activeCardKey) ? prev : [...prev, activeCardKey]
+    );
+    setStreak((prev) => prev + 1);
+  }
 
   async function handleSubmit(detectedLang?: string) {
     setErrorMessage("");
@@ -212,7 +227,8 @@ export function BolKeKaroApp() {
             isLiveAvailable={isServerKeyConfigured}
             byoKey={byoKey}
             streak={streak}
-            onCompleteWin={() => setStreak((prev) => prev + 1)}
+            isCompleted={isActiveCardCompleted}
+            onCompleteWin={handleCompleteWin}
             onAnotherNote={() => setScreen("capture")}
           />
         )}

@@ -1,3 +1,4 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -6,9 +7,12 @@ const MAX_TRACKED_IPS = 500;
 // In-memory per-instance rate-limit store; swap for a shared store (e.g. Redis/KV)
 // in multi-instance production deployments.
 const hitsByIp = new Map<string, { count: number; resetAt: number }>();
+const pollHitsByIp = new Map<string, { count: number; resetAt: number }>();
+const MAX_POLLS_PER_WINDOW = 60;
 
 export const LIMITS = {
   maxAudioBytes: 2 * 1024 * 1024, // 2 MB (~15s webm/m4a/wav)
+  maxDocBytes: 4 * 1024 * 1024, // 4 MB PDF/image for Document AI
   maxExcuseChars: 400,
   maxTtsChars: 200,
   maxTranslateChars: 500,
@@ -79,37 +83,135 @@ export function extractClientIp(req: Pick<Request, "headers">): string {
   return "local";
 }
 
-export function checkRateLimit(req: NextRequest): void {
-  const ip = extractClientIp(req);
+function consumeRateLimit(
+  store: Map<string, { count: number; resetAt: number }>,
+  ip: string,
+  limit: number,
+  message: string
+): void {
   const now = Date.now();
-  const current = hitsByIp.get(ip);
+  const current = store.get(ip);
 
   if (!current || current.resetAt <= now) {
     if (current) {
-      hitsByIp.delete(ip);
+      store.delete(ip);
     }
-    if (hitsByIp.size >= MAX_TRACKED_IPS) {
-      for (const [k, v] of hitsByIp) {
-        if (v.resetAt <= now) hitsByIp.delete(k);
+    if (store.size >= MAX_TRACKED_IPS) {
+      for (const [k, v] of store) {
+        if (v.resetAt <= now) store.delete(k);
       }
-      while (hitsByIp.size >= MAX_TRACKED_IPS) {
-        const oldestIp = hitsByIp.keys().next().value;
+      while (store.size >= MAX_TRACKED_IPS) {
+        const oldestIp = store.keys().next().value;
         if (oldestIp === undefined) break;
-        hitsByIp.delete(oldestIp);
+        store.delete(oldestIp);
       }
     }
-    hitsByIp.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    store.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
     return;
   }
 
-  if (current.count >= MAX_CALLS_PER_WINDOW) {
-    throw new SarvamHttpError(
-      429,
-      "Rate limit reached (18 live calls per 10 min). Wait a bit or use Demo Sample mode."
-    );
+  if (current.count >= limit) {
+    throw new SarvamHttpError(429, message);
   }
 
   current.count += 1;
+}
+
+export function checkRateLimit(req: NextRequest): void {
+  consumeRateLimit(
+    hitsByIp,
+    extractClientIp(req),
+    MAX_CALLS_PER_WINDOW,
+    "Rate limit reached (18 live calls per 10 min). Wait a bit or use Demo Sample mode."
+  );
+}
+
+export function checkSameOrigin(req: NextRequest): void {
+  // Only enforce same-origin checks when the request would spend the shared server key.
+  if (req.headers.get("x-sarvam-key")?.trim()) {
+    return;
+  }
+
+  const fetchSite = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (fetchSite === "cross-site") {
+    throw new SarvamHttpError(403, "Cross-site requests are blocked when using the shared server key.");
+  }
+
+  const origin = req.headers.get("origin")?.trim();
+  if (!origin) {
+    return;
+  }
+
+  const expectedHost = (
+    req.headers.get("x-forwarded-host")?.split(",")[0] ||
+    req.headers.get("host") ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
+
+  if (!expectedHost) {
+    return;
+  }
+
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    if (originHost !== expectedHost) {
+      throw new SarvamHttpError(403, "Cross-origin requests are blocked when using the shared server key.");
+    }
+  } catch (err) {
+    if (err instanceof SarvamHttpError) throw err;
+    throw new SarvamHttpError(403, "Invalid Origin header.");
+  }
+}
+
+const DOC_POLL_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+function deriveDocPollSecret(apiKey: string): Buffer {
+  return createHash("sha256").update(`bolkekaro-doc-poll-v1:${apiKey}`).digest();
+}
+
+export function signDocPollToken(apiKey: string, jobId: string): string {
+  const exp = Date.now() + DOC_POLL_TOKEN_TTL_MS;
+  const payload = `${jobId}.${exp}`;
+  const sig = createHmac("sha256", deriveDocPollSecret(apiKey)).update(payload).digest("base64url");
+  return `${exp}.${sig}`;
+}
+
+export function verifyDocPollToken(apiKey: string, jobId: string, token: string): boolean {
+  const dot = token.indexOf(".");
+  if (dot <= 0) return false;
+  const expRaw = token.slice(0, dot);
+  const sigRaw = token.slice(dot + 1);
+  if (!/^\d{10,16}$/.test(expRaw) || !/^[A-Za-z0-9_-]{20,86}$/.test(sigRaw)) {
+    return false;
+  }
+  const exp = Number(expRaw);
+  if (!Number.isFinite(exp) || exp < Date.now()) {
+    return false;
+  }
+  const expectedSig = createHmac("sha256", deriveDocPollSecret(apiKey))
+    .update(`${jobId}.${expRaw}`)
+    .digest();
+  let providedSig: Buffer;
+  try {
+    providedSig = Buffer.from(sigRaw, "base64url");
+  } catch {
+    return false;
+  }
+  if (providedSig.byteLength !== expectedSig.byteLength) {
+    return false;
+  }
+  return timingSafeEqual(providedSig, expectedSig);
+}
+
+export function checkDocPollRateLimit(req: NextRequest): void {
+  consumeRateLimit(
+    pollHitsByIp,
+    extractClientIp(req),
+    MAX_POLLS_PER_WINDOW,
+    "Document polling limit reached (60 polls per 10 min). Wait a bit and retry."
+  );
 }
 
 export function mapUpstreamStatus(status: number): SarvamHttpError {
@@ -126,7 +228,19 @@ export function mapUpstreamStatus(status: number): SarvamHttpError {
     );
   }
   if (status === 400) {
-    return new SarvamHttpError(400, "Sarvam rejected the request parameters or audio format.");
+    return new SarvamHttpError(400, "Sarvam rejected the request parameters or file format.");
+  }
+  if (status === 404) {
+    return new SarvamHttpError(404, "Requested Sarvam resource or job was not found.");
+  }
+  if (status === 409) {
+    return new SarvamHttpError(409, "Sarvam could not complete this request due to a conflict. Try again.");
+  }
+  if (status === 413) {
+    return new SarvamHttpError(
+      413,
+      "Uploaded file is too large for Sarvam. Keep audio under 2 MB and documents under 4 MB."
+    );
   }
   if (status === 429) {
     return new SarvamHttpError(429, "Sarvam API rate limit reached. Try again in a moment.");

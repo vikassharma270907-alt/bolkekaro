@@ -2,7 +2,7 @@
   "name": "bolkekaro",
   "version": "0.1.0",
   "private": true,
-  "description": "Turn a messy Hinglish or Indian-language voice excuse into one 2-minute first step, a ready draft, and a spoken nudge using 5 Sarvam AI APIs.",
+  "description": "Turn a messy Hinglish or Indian-language voice excuse into one 2-minute first step, a ready draft, and a spoken nudge using 8 Sarvam AI APIs.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

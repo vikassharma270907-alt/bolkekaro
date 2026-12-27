@@ -88,6 +88,30 @@ const CONTRACTS = [
       mode: "modern-colloquial",
     },
   },
+  {
+    name: "dictate-v1-2026-11-05 (Dictate)",
+    url: `${BASE_URL}/v2/dictate`,
+    model: "dictate-v1-2026-11-05",
+    requiredFields: ["file", "model", "mode"],
+    sample: { model: "dictate-v1-2026-11-05", mode: "codemix", style: { preset: "clean" } },
+  },
+  {
+    name: "embeddinggemma-2 (Token Factory Embeddings)",
+    url: `${BASE_URL}/v2/embeddings`,
+    model: "embeddinggemma-2",
+    requiredFields: ["model", "input"],
+    sample: {
+      model: "embeddinggemma-2",
+      input: ["title: Exam | text: Avoiding study", "task: search result | query: kal exam hai"],
+    },
+  },
+  {
+    name: "sarvam-vision-v1 (Document AI Parse)",
+    url: `${BASE_URL}/doc-ai/v1/job/parse`,
+    model: "sarvam-vision-v1",
+    requiredFields: ["file", "language", "output_format", "model"],
+    sample: { model: "sarvam-vision-v1", language: "indic", output_format: "md" },
+  },
 ];
 
 function validateDryRun() {
@@ -96,7 +120,7 @@ function validateDryRun() {
 
   for (const c of CONTRACTS) {
     const missing = c.requiredFields.filter((f) => {
-      if (f === "file" && c.name.includes("STT")) return false;
+      if (f === "file" && (c.name.includes("STT") || c.name.includes("Dictate") || c.name.includes("Document AI"))) return false;
       return !(f in c.sample);
     });
     if (missing.length > 0) {
@@ -137,7 +161,11 @@ async function runLive() {
   };
 
   for (const c of CONTRACTS) {
-    if (c.name.includes("STT")) {
+    if (c.name.includes("STT") || c.name.includes("Dictate") || c.name.includes("Document AI")) {
+      if (c.name.includes("Dictate") || c.name.includes("Document AI")) {
+        console.log(`SKIP [live] ${c.name} (requires multipart file upload)`);
+        continue;
+      }
       if (!audioArg) {
         console.log(`SKIP [live] ${c.name} (pass --audio=path/to/clip.wav to test STT)`);
         continue;
@@ -177,6 +205,8 @@ async function runLive() {
     if (c.model === "bulbul:v4-flash") {
       const len = json?.audios?.[0]?.length ?? 0;
       console.log(`PASS [live] ${c.name}: HTTP 200 (speaker=${c.sample.speaker}, base64=${len} chars)`);
+    } else if (c.model === "embeddinggemma-2") {
+      console.log(`PASS [live] ${c.name}: HTTP 200 (vectors=${json?.data?.length ?? 0})`);
     } else if (c.model === "sarvam-prism") {
       console.log(
         `PASS [live] ${c.name}: HTTP 200 (blocker=${json?.answers?.blocker_type?.choice}, noul=${json?.answers?.should_do_now?.noul})`

@@ -572,6 +572,72 @@ textarea:focus {
   flex-wrap: wrap;
 }
 
+.voice-mode-toggle,
+.btn-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.voice-mode-toggle.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.voice-mode-toggle:hover:not(:disabled),
+.btn-tool-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.voice-mode-toggle:disabled,
+.btn-tool-chip:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.similar-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.similar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+}
+
+.similar-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.similar-tip {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
 /* Recording capsule */
 .rec-capsule {
   display: inline-flex;
@@ -644,6 +710,10 @@ textarea:focus {
   margin: 10px 4px 0;
   font-size: 0.78rem;
   color: var(--ink-muted);
+}
+
+.footnote code {
+  white-space: nowrap;
 }
 
 /* Buttons */
@@ -1085,7 +1155,7 @@ textarea:focus {
 .lang-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
@@ -1120,7 +1190,7 @@ textarea:focus {
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 5px 10px;
   border-radius: var(--radius-pill);
   background: transparent;
   border: none;
@@ -1152,8 +1222,9 @@ textarea:focus {
 
 .lang-status {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   line-height: 1.3;
+  white-space: nowrap;
 }
 
 .action-grid {
@@ -1591,6 +1662,12 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.model-sep {
+  display: inline-block;
+  margin: 0 4px;
+  color: var(--ink-muted);
+}
+
 .badge-ok,
 .badge-mock {
   display: inline-block;
@@ -1763,6 +1840,10 @@ textarea:focus {
     min-height: 40px;
     padding: 5px 10px;
     font-size: 0.78rem;
+  }
+
+  .lang-status {
+    white-space: normal;
   }
 
   .timer-box {

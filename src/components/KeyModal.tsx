@@ -277,6 +277,51 @@ export function KeyModal({ open, isLiveAvailable, byoKey, onSaveKey, onClose }: 
                   </span>
                 </td>
               </tr>
+              <tr>
+                <td className="col-route" data-label="API Route">
+                  <code>POST /api/dictate</code>
+                </td>
+                <td data-label="Sarvam Model">
+                  <span className="model-cell">
+                    <code>dictate-v1-2026-11-05</code> <span className="model-note">(clean)</span>
+                  </span>
+                </td>
+                <td data-label="Current State">
+                  <span className={isLiveAvailable || byoKey ? "badge-ok" : "badge-mock"}>
+                    {isLiveAvailable || byoKey ? "Live ready" : "Needs key"}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td className="col-route" data-label="API Route">
+                  <code>POST /api/similar</code>
+                </td>
+                <td data-label="Sarvam Model">
+                  <span className="model-cell">
+                    <code>embeddinggemma-2</code> <span className="model-note">(Token Factory)</span>
+                  </span>
+                </td>
+                <td data-label="Current State">
+                  <span className={isLiveAvailable || byoKey ? "badge-ok" : "badge-mock"}>
+                    {isLiveAvailable || byoKey ? "Live ready" : "Offline preview"}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td className="col-route" data-label="API Route">
+                  <code>POST /api/doc-parse</code>
+                </td>
+                <td data-label="Sarvam Model">
+                  <span className="model-cell">
+                    <code>sarvam-vision-v1</code> <span className="model-note">(Document AI)</span>
+                  </span>
+                </td>
+                <td data-label="Current State">
+                  <span className={isLiveAvailable || byoKey ? "badge-ok" : "badge-mock"}>
+                    {isLiveAvailable || byoKey ? "Live ready" : "Needs key"}
+                  </span>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

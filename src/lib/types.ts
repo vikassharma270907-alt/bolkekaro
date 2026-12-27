@@ -77,3 +77,45 @@ export interface TranslateResponse {
   translatedNudge: string;
   targetLanguageCode: SarvamTranslateCode;
 }
+
+export interface DictateCorrectionItem {
+  heard: string;
+  wrote: string;
+  source?: string;
+}
+
+export interface DictateResponse {
+  source: "live";
+  model: string;
+  transcript: string;
+  text: string;
+  languageCode: string | null;
+  corrections: DictateCorrectionItem[];
+  degraded: string | null;
+  requestId?: string;
+}
+
+export interface SimilarPatternMatch {
+  id: string;
+  title: string;
+  starter: string;
+  similarityPct: number;
+}
+
+export interface SimilarResponse {
+  source: "live" | "sample" | "cache";
+  model: string;
+  topMatch: SimilarPatternMatch;
+  matches: SimilarPatternMatch[];
+}
+
+export interface DocParseResponse {
+  source: "live";
+  model: string;
+  jobId: string;
+  pollToken?: string;
+  status: "pending" | "running" | "completed" | "partially_completed" | "failed" | "rejected";
+  extractedText?: string;
+  pageCount?: number;
+  message?: string;
+}

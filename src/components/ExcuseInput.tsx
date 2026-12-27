@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DEMO_SAMPLES } from "@/lib/fixtures";
-import type { TranscribeResponse } from "@/lib/types";
+import type {
+  DictateResponse,
+  DocParseResponse,
+  SimilarResponse,
+  TranscribeResponse,
+} from "@/lib/types";
 
 interface ExcuseInputProps {
   selectedSampleId: string;
@@ -30,7 +35,35 @@ function MicIcon() {
   );
 }
 
+function DocIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M14 2v6h6M8 13h8M8 17h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SparkIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const MAX_DOC_BYTES = 4 * 1024 * 1024;
 const PREFERRED_AUDIO_TYPES = [
   "audio/webm;codecs=opus",
   "audio/webm",
@@ -70,6 +103,10 @@ export function ExcuseInput({
 }: ExcuseInputProps) {
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<"stt" | "dictate">("stt");
+  const [parsingDoc, setParsingDoc] = useState(false);
+  const [matchingPattern, setMatchingPattern] = useState(false);
+  const [similarResult, setSimilarResult] = useState<SimilarResponse | null>(null);
   const [micSeconds, setMicSeconds] = useState(0);
   const [micStatus, setMicStatus] = useState("");
   const [detectedLang, setDetectedLang] = useState<string | undefined>(undefined);
@@ -79,7 +116,18 @@ export function ExcuseInput({
   const chunksRef = useRef<BlobPart[]>([]);
   const tickRef = useRef<number | null>(null);
   const discardOnStopRef = useRef(false);
+  const docInputRef = useRef<HTMLInputElement | null>(null);
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const customTextRef = useRef(customText);
+  const selectedSampleRef = useRef(selectedSampleId);
+
+  useEffect(() => {
+    customTextRef.current = customText;
+  }, [customText]);
+
+  useEffect(() => {
+    selectedSampleRef.current = selectedSampleId;
+  }, [selectedSampleId]);
 
   useEffect(() => {
     discardOnStopRef.current = false;
@@ -107,16 +155,39 @@ export function ExcuseInput({
       return;
     }
     setTranscribing(true);
-    setMicStatus("Transcribing with saaras:v4 (codemix)...");
+    const useDictate = voiceMode === "dictate";
+    setMicStatus(
+      useDictate
+        ? "Polishing voice note with dictate-v1-2026-11-05..."
+        : "Transcribing with saaras:v4 (codemix)..."
+    );
     try {
       const form = new FormData();
       form.append("file", blob, fileName);
       const headers: HeadersInit = byoKey ? { "x-sarvam-key": byoKey } : {};
-      const res = await fetch("/api/transcribe", {
+      const endpoint = useDictate ? "/api/dictate" : "/api/transcribe";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers,
         body: form,
       });
+
+      if (useDictate) {
+        const data = (await res.json()) as Partial<DictateResponse> & { error?: string };
+        const finished = (data.text || data.transcript || "").trim();
+        if (!res.ok || !finished) {
+          setMicStatus(data.error || "Could not dictate audio. Try typing your excuse instead.");
+          return;
+        }
+        onChangeCustomText(finished.slice(0, 400));
+        setDetectedLang(data.languageCode ?? undefined);
+        const fixes = data.corrections?.length ?? 0;
+        setMicStatus(
+          `Dictated (${data.languageCode || "auto"}${fixes ? `, ${fixes} ${fixes === 1 ? "term fix" : "term fixes"}` : ""}). Review or hit Break it down.`
+        );
+        return;
+      }
+
       const data = (await res.json()) as Partial<TranscribeResponse> & { error?: string };
       if (!res.ok || !data.transcript) {
         setMicStatus(data.error || "Could not transcribe audio. Try typing your excuse instead.");
@@ -130,9 +201,127 @@ export function ExcuseInput({
           : "Transcribed. Review or hit Break it down."
       );
     } catch {
-      setMicStatus("Network error during transcription. Try typing your excuse instead.");
+      setMicStatus("Network error during audio upload. Try typing your excuse instead.");
     } finally {
       setTranscribing(false);
+    }
+  }
+
+  async function handleDocUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!isLiveAvailable && !byoKey) {
+      setMicStatus(
+        "Document AI (sarvam-vision-v1) needs SARVAM_API_KEY (server env or Judge BYO Key)."
+      );
+      return;
+    }
+    if (file.size > MAX_DOC_BYTES) {
+      setMicStatus("Document is over 4 MB. Upload a smaller PDF or photo.");
+      return;
+    }
+
+    const startedText = customTextRef.current;
+    const startedSample = selectedSampleRef.current;
+    setParsingDoc(true);
+    setMicStatus("Scanning document with sarvam-vision-v1 (Document AI)...");
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const headers: HeadersInit = byoKey ? { "x-sarvam-key": byoKey } : {};
+      const res = await fetch("/api/doc-parse", { method: "POST", headers, body: form });
+      let data = (await res.json()) as Partial<DocParseResponse> & { error?: string };
+      if (discardOnStopRef.current) return;
+      if (!res.ok || !data.jobId) {
+        setMicStatus(data.error || "Could not parse document. Try a clearer image or PDF.");
+        return;
+      }
+
+      const jobId = data.jobId;
+      const pollToken = data.pollToken;
+      for (let i = 0; i < 6 && (data.status === "pending" || data.status === "running"); i += 1) {
+        if (!pollToken) {
+          setMicStatus("Document AI job started without a poll token. Retry scanning.");
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        if (discardOnStopRef.current) return;
+        const pollRes = await fetch(
+          `/api/doc-parse?jobId=${encodeURIComponent(jobId)}&pollToken=${encodeURIComponent(pollToken)}`,
+          { headers }
+        );
+        const pollJson = (await pollRes.json().catch(() => ({}))) as Partial<DocParseResponse> & {
+          error?: string;
+        };
+        if (discardOnStopRef.current) return;
+        if (!pollRes.ok) {
+          setMicStatus(pollJson.error || "Could not check Document AI job status. Try again.");
+          return;
+        }
+        data = pollJson;
+      }
+
+      if (discardOnStopRef.current) return;
+      if (data.status === "pending" || data.status === "running") {
+        setMicStatus(
+          "Document AI is taking longer than expected. Try a smaller 1-page PDF/photo or retry shortly."
+        );
+        return;
+      }
+
+      if (data.extractedText) {
+        const unchanged =
+          customTextRef.current === startedText && selectedSampleRef.current === startedSample;
+        if (unchanged) {
+          onChangeCustomText(data.extractedText.slice(0, 400));
+          setDetectedLang(undefined);
+          setSimilarResult(null);
+          setMicStatus(data.message || "Document scan finished.");
+        } else {
+          setMicStatus("Document scan finished, kept your newer edits intact.");
+        }
+        return;
+      }
+      setMicStatus(data.message || "Document scan finished.");
+    } catch {
+      if (!discardOnStopRef.current) {
+        setMicStatus("Network error while calling Document AI. Try again or type instead.");
+      }
+    } finally {
+      if (!discardOnStopRef.current) {
+        setParsingDoc(false);
+      }
+    }
+  }
+
+  async function handleMatchPattern() {
+    const activeSample = DEMO_SAMPLES.find((s) => s.id === selectedSampleId);
+    const query = customText.trim() || activeSample?.input || "";
+    if (!query) return;
+
+    setMatchingPattern(true);
+    try {
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+        ...(byoKey ? { "x-sarvam-key": byoKey } : {}),
+      };
+      const res = await fetch("/api/similar", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ excuse: query }),
+      });
+      const data = (await res.json()) as Partial<SimilarResponse> & { error?: string };
+      if (!res.ok || !data.topMatch) {
+        setMicStatus(data.error || "Could not match similar pattern.");
+        return;
+      }
+      setSimilarResult(data as SimilarResponse);
+    } catch {
+      setMicStatus("Network error calling Token Factory embeddings.");
+    } finally {
+      setMatchingPattern(false);
     }
   }
 
@@ -247,6 +436,7 @@ export function ExcuseInput({
       const target = DEMO_SAMPLES[nextIdx];
       onSelectSample(target.id);
       setDetectedLang(undefined);
+      setSimilarResult(null);
       setMicStatus("");
       radioRefs.current[nextIdx]?.focus();
     }
@@ -289,6 +479,7 @@ export function ExcuseInput({
                 onClick={() => {
                   onSelectSample(item.id);
                   setDetectedLang(undefined);
+                  setSimilarResult(null);
                   setMicStatus("");
                 }}
               >
@@ -318,7 +509,10 @@ export function ExcuseInput({
             rows={2}
             maxLength={400}
             value={customText}
-            onChange={(e) => onChangeCustomText(e.target.value)}
+            onChange={(e) => {
+              onChangeCustomText(e.target.value);
+              setSimilarResult(null);
+            }}
             placeholder='e.g. "Kal assignment submit karna hai, laptop kholne ka bilkul mann nahi kar raha..."'
           />
           {customText.length > 0 ? (
@@ -347,22 +541,78 @@ export function ExcuseInput({
                 type="button"
                 className="btn-mic"
                 onClick={handleToggleMic}
-                disabled={transcribing || loading}
+                disabled={transcribing || parsingDoc || loading}
               >
                 <MicIcon />
-                {transcribing ? "Transcribing..." : "Record voice (<=15s)"}
+                {transcribing
+                  ? voiceMode === "dictate"
+                    ? "Polishing..."
+                    : "Transcribing..."
+                  : voiceMode === "dictate"
+                    ? "Dictate clean (<=15s)"
+                    : "Record voice (<=15s)"}
               </button>
             )}
+            <button
+              type="button"
+              className={`voice-mode-toggle${voiceMode === "dictate" ? " active" : ""}`}
+              onClick={() => setVoiceMode((m) => (m === "stt" ? "dictate" : "stt"))}
+              disabled={recording || transcribing}
+              title="Toggle between raw Saaras STT and clean Dictate"
+              aria-pressed={voiceMode === "dictate"}
+            >
+              {voiceMode === "dictate" ? "Dictate ON" : "Raw STT"}
+            </button>
+            <input
+              ref={docInputRef}
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={(e) => void handleDocUpload(e)}
+            />
+            <button
+              type="button"
+              className="btn-tool-chip"
+              onClick={() => docInputRef.current?.click()}
+              disabled={parsingDoc || recording || loading}
+              title="Parse a stuck PDF, bill, or photo with Sarvam Vision (Document AI)"
+            >
+              <DocIcon />
+              {parsingDoc ? "Scanning..." : "Scan PDF/photo"}
+            </button>
+            <button
+              type="button"
+              className="btn-tool-chip"
+              onClick={() => void handleMatchPattern()}
+              disabled={matchingPattern || loading}
+              title="Match your excuse via Token Factory embeddinggemma-2"
+            >
+              <SparkIcon />
+              {matchingPattern ? "Matching..." : "Match pattern"}
+            </button>
           </div>
           <button
             type="button"
             className="btn-primary"
             onClick={() => onSubmit(detectedLang)}
-            disabled={loading || recording || transcribing}
+            disabled={loading || recording || transcribing || parsingDoc}
           >
             {loading ? "Breaking it down..." : "Break it down →"}
           </button>
         </div>
+
+        {similarResult ? (
+          <div className="similar-box" role="status" aria-live="polite">
+            <div className="similar-top">
+              <strong>{similarResult.topMatch.title}</strong>
+              <span className="similar-badge">
+                {similarResult.topMatch.similarityPct}% match ·{" "}
+                {similarResult.source === "sample" ? "offline preview" : similarResult.model}
+              </span>
+            </div>
+            <p className="similar-tip">{similarResult.topMatch.starter}</p>
+          </div>
+        ) : null}
 
         {micStatus ? (
           <p className="micro-note" role="status" aria-live="polite">
@@ -378,9 +628,10 @@ export function ExcuseInput({
       </div>
 
       <p className="footnote">
-        5 Sarvam APIs: <code>saaras:v4</code>, <code>sarvam-prism</code>,{" "}
-        <code>sarvam-105b-conversations</code>, <code>bulbul:v4-flash</code>, and{" "}
-        <code>mayura:v1</code>. Keys stay strictly server-side.
+        8 Sarvam APIs: <code>saaras:v4</code>, <code>dictate-v1</code>, <code>sarvam-prism</code>,{" "}
+        <code>sarvam-105b-conversations</code>, <code>embeddinggemma-2</code>,{" "}
+        <code>sarvam-vision-v1</code>, <code>bulbul:v4-flash</code>, and <code>mayura:v1</code>.
+        Keys stay strictly server-side.
       </p>
     </section>
   );
