@@ -20,10 +20,72 @@ interface ActionCardProps {
   onAnotherNote: () => void;
 }
 
+const WAVE_BARS = [28, 48, 72, 42, 88, 60, 100, 70, 52, 86, 46, 66, 38, 26];
+const RING_RADIUS = 44;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 function formatTime(sec: number): string {
   const m = String(Math.floor(sec / 60)).padStart(2, "0");
   const s = String(sec % 60).padStart(2, "0");
   return `${m}:${s}`;
+}
+
+function MessageIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M4 2.8v10.4a.6.6 0 0 0 .9.52l8.5-5.2a.6.6 0 0 0 0-1.04L4.9 2.28A.6.6 0 0 0 4 2.8Z" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <rect x="3" y="3" width="10" height="10" rx="2" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3 8.5L6.5 12L13 4.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function ActionCard({
@@ -43,7 +105,9 @@ export function ActionCard({
 
   const [timerSeconds, setTimerSeconds] = useState(120);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [doneFeedback, setDoneFeedback] = useState("");
+  const [copied, setCopied] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
 
   const [speaking, setSpeaking] = useState(false);
@@ -52,6 +116,7 @@ export function ActionCard({
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const waveTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setLang("en-HI");
@@ -59,10 +124,12 @@ export function ActionCard({
     setTranslateNote("");
     setTimerSeconds(120);
     setTimerRunning(false);
+    setCompleted(false);
     setDoneFeedback("");
+    setCopied(false);
     setCopyStatus("");
     setNudgeNote("");
-  }, [payload.id]);
+  }, [payload.id, payload.input]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -82,6 +149,7 @@ export function ActionCard({
   useEffect(() => {
     return () => {
       if (waveTimerRef.current !== null) window.clearTimeout(waveTimerRef.current);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -96,7 +164,6 @@ export function ActionCard({
     setLang(target);
     setTranslateNote("");
 
-    // Already have curated or cached translation locally
     if (extraTranslations[target] || payload.translations[target] || target === "en-HI") {
       return;
     }
@@ -140,7 +207,9 @@ export function ActionCard({
         },
       }));
       setTranslateNote(
-        data.source === "cache" ? "Translated via mayura:v1 (cached, 0 credits)." : "Translated live via mayura:v1."
+        data.source === "cache"
+          ? "Translated via mayura:v1 (cached, 0 credits)."
+          : "Translated live via mayura:v1."
       );
     } catch {
       setTranslateNote("Network error translating; showing Hinglish original.");
@@ -153,14 +222,28 @@ export function ActionCard({
   async function handleCopyDraft() {
     try {
       await navigator.clipboard.writeText(current.draft);
-      setCopyStatus("Copied");
+      setCopied(true);
+      setCopyStatus("Draft copied to clipboard.");
     } catch {
-      setCopyStatus("Select text & press Ctrl/Cmd+C");
+      setCopied(false);
+      setCopyStatus("Select text and press Ctrl/Cmd+C.");
     }
-    window.setTimeout(() => setCopyStatus(""), 2400);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      setCopyStatus("");
+    }, 2400);
   }
 
   async function handlePlayNudge() {
+    if (playingWave && audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setPlayingWave(false);
+      setNudgeNote("Playback stopped.");
+      return;
+    }
+
     if (!isLiveAvailable && !byoKey) {
       setPlayingWave(true);
       setNudgeNote(
@@ -224,6 +307,12 @@ export function ActionCard({
         : "Sample";
   const badgeClass = payload.source === "sample" ? "sample-tag" : "live-tag";
 
+  const progress = Math.max(0, Math.min(1, timerSeconds / 120));
+  const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+  const ringColor = timerSeconds === 0 ? "var(--green)" : "var(--accent)";
+  const timerSubLabel =
+    timerSeconds === 0 ? "Time up" : timerRunning ? "Focusing" : timerSeconds < 120 ? "Paused" : "Ready";
+
   return (
     <section aria-labelledby="actionHeading">
       <div className="screen-header">
@@ -240,12 +329,13 @@ export function ActionCard({
         <span className="lang-label">
           <code>mayura:v1</code> <span className={badgeClass}>{badgeText}</span>
         </span>
-        <div className="lang-pills" role="group" aria-label="Output language">
+        <div className="lang-segmented" role="group" aria-label="Output language">
           {LANGUAGE_OPTIONS.map((opt) => (
             <button
               key={opt.code}
               type="button"
               className={`lang-pill${lang === opt.code ? " active" : ""}`}
+              aria-pressed={lang === opt.code}
               disabled={translating}
               onClick={() => void handleSelectLanguage(opt.code)}
             >
@@ -271,9 +361,57 @@ export function ActionCard({
           <p className="micro-step-why">{current.why}</p>
 
           <div className="timer-box">
-            <div className="timer-readout" aria-live="off">
-              {formatTime(timerSeconds)}
+            <div className="timer-ring-wrap">
+              <svg
+                viewBox="0 0 104 104"
+                width="104"
+                height="104"
+                className="timer-ring-svg"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="52"
+                  cy="52"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="var(--accent-soft)"
+                  strokeWidth="6"
+                />
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <line
+                    key={i}
+                    x1="52"
+                    y1="2"
+                    x2="52"
+                    y2="5.5"
+                    stroke="var(--border-strong)"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    transform={`rotate(${i * 30} 52 52)`}
+                  />
+                ))}
+                <circle
+                  cx="52"
+                  cy="52"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={dashOffset}
+                  transform="rotate(-90 52 52)"
+                  className="timer-ring-progress"
+                />
+              </svg>
+              <div className="timer-ring-center">
+                <span className="timer-readout" aria-live="off">
+                  {formatTime(timerSeconds)}
+                </span>
+                <span className="timer-sublabel">{timerSubLabel}</span>
+              </div>
             </div>
+
             <div className="timer-controls">
               <button
                 type="button"
@@ -310,14 +448,18 @@ export function ActionCard({
           <div className="done-row">
             <button
               type="button"
-              className="btn-complete"
+              className={`btn-complete${completed ? " done" : ""}`}
+              disabled={completed}
               onClick={() => {
+                if (completed) return;
                 setTimerRunning(false);
+                setCompleted(true);
                 onCompleteWin();
                 setDoneFeedback(`Nice! Win #${streak + 1} logged (session only).`);
               }}
             >
-              Mark done ✓
+              <CheckIcon />
+              {completed ? "Win logged" : "Mark done"}
             </button>
             <span className="done-feedback" role="status" aria-live="polite">
               {doneFeedback}
@@ -328,18 +470,24 @@ export function ActionCard({
         <div className="side-stack">
           <article className="card">
             <div className="card-head">
-              <h3>{payload.draftLabel}</h3>
+              <h3>
+                <MessageIcon />
+                {payload.draftLabel}
+              </h3>
               <span className={badgeClass}>{badgeText}</span>
             </div>
             <pre className="draft-text">{current.draft}</pre>
-            <div className="draft-actions">
-              <button type="button" className="btn-secondary" onClick={() => void handleCopyDraft()}>
-                Copy draft
-              </button>
-              <span className="copy-status" role="status" aria-live="polite">
-                {copyStatus}
-              </span>
-            </div>
+            <button
+              type="button"
+              className={`btn-tonal${copied ? " copied" : ""}`}
+              onClick={() => void handleCopyDraft()}
+            >
+              {copied ? <CheckIcon /> : <CopyIcon />}
+              {copied ? "Copied" : "Copy draft"}
+            </button>
+            <span className="sr-only" role="status" aria-live="polite">
+              {copyStatus}
+            </span>
           </article>
 
           <article className="card">
@@ -353,22 +501,29 @@ export function ActionCard({
             <div className="nudge-actions">
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-tonal"
                 disabled={speaking}
                 onClick={() => void handlePlayNudge()}
               >
+                {playingWave ? <StopIcon /> : <PlayIcon />}
                 {speaking
-                  ? "Generating audio..."
-                  : isLiveAvailable || byoKey
-                    ? "Play spoken nudge"
-                    : "Play preview (simulated)"}
+                  ? "Generating..."
+                  : playingWave
+                    ? "Stop"
+                    : isLiveAvailable || byoKey
+                      ? "Play nudge"
+                      : "Preview"}
               </button>
-              <div className={`wave${playingWave ? " playing" : ""}`} aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
+              <div className={`wave-well${playingWave ? " playing" : ""}`} aria-hidden="true">
+                {WAVE_BARS.map((h, i) => (
+                  <span
+                    key={i}
+                    style={{
+                      height: `${h}%`,
+                      animationDelay: `${(i % 7) * 0.09}s`,
+                    }}
+                  />
+                ))}
               </div>
             </div>
             {nudgeNote ? (
@@ -377,7 +532,7 @@ export function ActionCard({
               </p>
             ) : (
               <p className="micro-note">
-                Explicit <code>model: bulbul:v4-flash</code> + <code>language_code</code> + MP3 output.
+                Explicit <code>model: bulbul:v4-flash</code> + <code>language_code</code> + MP3.
               </p>
             )}
           </article>

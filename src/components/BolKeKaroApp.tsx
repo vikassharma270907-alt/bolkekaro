@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionCard } from "@/components/ActionCard";
 import { ExcuseInput } from "@/components/ExcuseInput";
 import { KeyModal } from "@/components/KeyModal";
@@ -9,6 +9,20 @@ import { DEMO_SAMPLES } from "@/lib/fixtures";
 import type { ActionPayload } from "@/lib/types";
 
 type Screen = "capture" | "pipeline" | "action";
+
+function StepCheckIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path
+        d="M2.5 6.2L4.9 8.6L9.5 3.6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function BolKeKaroApp() {
   const [screen, setScreen] = useState<Screen>("capture");
@@ -24,6 +38,8 @@ export function BolKeKaroApp() {
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  const keyTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     fetch("/api/status")
@@ -43,7 +59,8 @@ export function BolKeKaroApp() {
     setLoading(true);
     try {
       const trimmed = customText.trim();
-      const body = trimmed.length > 0 ? { excuse: trimmed, detectedLang } : { sampleId: selectedSampleId };
+      const body =
+        trimmed.length > 0 ? { excuse: trimmed, detectedLang } : { sampleId: selectedSampleId };
       const headers: HeadersInit = {
         "Content-Type": "application/json",
         ...(byoKey ? { "x-sarvam-key": byoKey } : {}),
@@ -55,7 +72,9 @@ export function BolKeKaroApp() {
       });
       const data = (await res.json()) as Partial<ActionPayload> & { error?: string };
       if (!res.ok || !data.translations?.["en-HI"]) {
-        setErrorMessage(data.error || "Could not break down that excuse. Try again or pick a sample.");
+        setErrorMessage(
+          data.error || "Could not break down that excuse. Try again or pick a sample."
+        );
         return;
       }
       setActivePayload(data as ActionPayload);
@@ -67,6 +86,11 @@ export function BolKeKaroApp() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleCloseModal() {
+    setModalOpen(false);
+    window.setTimeout(() => keyTriggerRef.current?.focus(), 0);
   }
 
   return (
@@ -96,6 +120,7 @@ export function BolKeKaroApp() {
             {isLiveMode ? "Live API ready" : "Demo Sample mode"}
           </span>
           <button
+            ref={keyTriggerRef}
             type="button"
             className="btn-ghost"
             onClick={() => setModalOpen(true)}
@@ -110,30 +135,45 @@ export function BolKeKaroApp() {
         <button
           type="button"
           className={`step${screen === "capture" ? " active" : " done"}`}
+          aria-current={screen === "capture" ? "step" : undefined}
           onClick={() => setScreen("capture")}
         >
-          <span className="step-num">1</span>
+          <span className="step-num">{screen === "capture" ? "1" : <StepCheckIcon />}</span>
           <span>Capture</span>
         </button>
-        <span className="step-line" aria-hidden="true" />
+        <span
+          className={`step-line${screen !== "capture" ? " done" : ""}`}
+          aria-hidden="true"
+        />
         <button
           type="button"
           className={`step${screen === "pipeline" ? " active" : screen === "action" ? " done" : ""}`}
+          aria-current={screen === "pipeline" ? "step" : undefined}
           disabled={!unlocked}
           onClick={() => setScreen("pipeline")}
         >
-          <span className="step-num">2</span>
-          <span>Sarvam pipeline</span>
+          <span className="step-num">{screen === "action" ? <StepCheckIcon /> : "2"}</span>
+          <span>
+            <span className="step-label-full">Sarvam pipeline</span>
+            <span className="step-label-short">Pipeline</span>
+          </span>
         </button>
-        <span className="step-line" aria-hidden="true" />
+        <span
+          className={`step-line${screen === "action" ? " done" : ""}`}
+          aria-hidden="true"
+        />
         <button
           type="button"
           className={`step${screen === "action" ? " active" : ""}`}
+          aria-current={screen === "action" ? "step" : undefined}
           disabled={!unlocked}
           onClick={() => setScreen("action")}
         >
           <span className="step-num">3</span>
-          <span>2-min action</span>
+          <span>
+            <span className="step-label-full">2-min action</span>
+            <span className="step-label-short">Action</span>
+          </span>
         </button>
       </nav>
 
@@ -190,7 +230,7 @@ export function BolKeKaroApp() {
         isLiveAvailable={isServerKeyConfigured}
         byoKey={byoKey}
         onSaveKey={setByoKey}
-        onClose={() => setModalOpen(false)}
+        onClose={handleCloseModal}
       />
     </div>
   );

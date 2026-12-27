@@ -16,6 +16,20 @@ interface ExcuseInputProps {
   onSubmit: (detectedLang?: string) => void;
 }
 
+function MicIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function ExcuseInput({
   selectedSampleId,
   customText,
@@ -36,6 +50,7 @@ export function ExcuseInput({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const tickRef = useRef<number | null>(null);
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     return () => {
@@ -85,12 +100,16 @@ export function ExcuseInput({
 
     if (!isLiveAvailable && !byoKey) {
       setMicStatus(
-        "Live mic transcription needs SARVAM_API_KEY (server env or Judge BYO Key). Pick a 0-credit sample or type above."
+        "Live voice needs SARVAM_API_KEY (server env or Judge BYO Key). Pick a 0-credit sample or type above."
       );
       return;
     }
 
-    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
       setMicStatus("This browser does not support audio recording. Pick a sample or type instead.");
       return;
     }
@@ -121,7 +140,7 @@ export function ExcuseInput({
       };
 
       setMicSeconds(0);
-      setMicStatus("Recording... max 15s (click again to stop).");
+      setMicStatus("Recording... max 15s (click Stop to transcribe).");
       setRecording(true);
       recorder.start();
 
@@ -139,6 +158,23 @@ export function ExcuseInput({
     }
   }
 
+  function handleRadioKeyDown(e: React.KeyboardEvent, idx: number) {
+    let nextIdx = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIdx = (idx + 1) % DEMO_SAMPLES.length;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIdx = (idx - 1 + DEMO_SAMPLES.length) % DEMO_SAMPLES.length;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = DEMO_SAMPLES[nextIdx];
+      onSelectSample(target.id);
+      setDetectedLang(undefined);
+      setMicStatus("");
+      radioRefs.current[nextIdx]?.focus();
+    }
+  }
+
   return (
     <section aria-labelledby="captureHeading">
       <div className="hero">
@@ -147,27 +183,32 @@ export function ExcuseInput({
           Bol do. <em>2 minute</em> mein shuru.
         </h1>
         <p className="lede">
-          Speak or pick a messy excuse you are putting off. BolKeKaro breaks it into{" "}
-          <strong>one tiny first step</strong>, a ready-to-send draft, and a spoken nudge.
+          Pick or speak a messy excuse and get <strong>one tiny first step</strong>, a ready draft,
+          and a spoken nudge.
         </p>
       </div>
 
-      <div className="card">
+      <div className="card capture-card">
         <div className="card-head">
           <h2>Pick a 0-credit sample voice note</h2>
           <span className="sample-tag">Demo Sample</span>
         </div>
 
         <div className="sample-list" role="radiogroup" aria-label="Sample voice notes">
-          {DEMO_SAMPLES.map((item) => {
+          {DEMO_SAMPLES.map((item, idx) => {
             const selected = customText.trim().length === 0 && item.id === selectedSampleId;
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  radioRefs.current[idx] = el;
+                }}
                 type="button"
                 className={`sample-item${selected ? " selected" : ""}`}
                 role="radio"
                 aria-checked={selected}
+                tabIndex={selected || (customText.trim().length > 0 && idx === 0) ? 0 : -1}
+                onKeyDown={(e) => handleRadioKeyDown(e, idx)}
                 onClick={() => {
                   onSelectSample(item.id);
                   setDetectedLang(undefined);
@@ -175,6 +216,9 @@ export function ExcuseInput({
                 }}
               >
                 <div className="sample-item-top">
+                  <span className="sample-radio" aria-hidden="true">
+                    <span className="sample-radio-dot" />
+                  </span>
                   <span className="sample-item-title">{item.title}</span>
                   <span className="sample-item-lang">{item.langTag}</span>
                 </div>
@@ -188,33 +232,50 @@ export function ExcuseInput({
           <span>or speak / type your own messy excuse</span>
         </div>
 
-        <label htmlFor="customInput" className="sr-only">
-          Type a messy task you are procrastinating on
-        </label>
-        <textarea
-          id="customInput"
-          rows={2}
-          maxLength={400}
-          value={customText}
-          onChange={(e) => onChangeCustomText(e.target.value)}
-          placeholder='e.g. "Kal assignment submit karna hai, laptop kholne ka bilkul mann nahi kar raha..."'
-        />
+        <div className="textarea-wrap">
+          <label htmlFor="customInput" className="sr-only">
+            Type a messy task you are procrastinating on
+          </label>
+          <textarea
+            id="customInput"
+            rows={2}
+            maxLength={400}
+            value={customText}
+            onChange={(e) => onChangeCustomText(e.target.value)}
+            placeholder='e.g. "Kal assignment submit karna hai, laptop kholne ka bilkul mann nahi kar raha..."'
+          />
+          {customText.length > 0 ? (
+            <span className="char-count" aria-hidden="true">
+              {customText.length}/400
+            </span>
+          ) : null}
+        </div>
 
         <div className="capture-footer">
           <div className="mic-group">
-            <button
-              type="button"
-              className={`btn-mic${recording ? " recording" : ""}`}
-              onClick={handleToggleMic}
-              disabled={transcribing || loading}
-            >
-              <span className="mic-dot" aria-hidden="true" />
-              {recording
-                ? `Stop (${15 - micSeconds}s left)`
-                : transcribing
-                  ? "Transcribing..."
-                  : "Record voice (<=15s)"}
-            </button>
+            {recording ? (
+              <button type="button" className="rec-capsule" onClick={handleToggleMic}>
+                <span className="rec-dot" aria-hidden="true" />
+                <span className="rec-bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span>Stop ({15 - micSeconds}s left)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-mic"
+                onClick={handleToggleMic}
+                disabled={transcribing || loading}
+              >
+                <MicIcon />
+                {transcribing ? "Transcribing..." : "Record voice (<=15s)"}
+              </button>
+            )}
           </div>
           <button
             type="button"

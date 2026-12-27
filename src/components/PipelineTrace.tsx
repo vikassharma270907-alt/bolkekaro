@@ -17,6 +17,8 @@ export function PipelineTrace({ payload, onBack, onContinue }: PipelineTraceProp
         ? "Cached (0 credit)"
         : "Demo Sample";
   const badgeClass = payload.source === "sample" ? "sample-tag" : "live-tag";
+  const maxPct = Math.max(...payload.prismRoutes.map((r) => r.pct));
+  const frictionDelta = payload.frictionBefore - payload.frictionAfter;
 
   return (
     <section aria-labelledby="pipelineHeading">
@@ -31,17 +33,19 @@ export function PipelineTrace({ payload, onBack, onContinue }: PipelineTraceProp
       </div>
 
       <div className="pipeline-stack">
-        <article className="pipe-card" data-state="done">
+        <article className="pipe-card" data-state="done" style={{ animationDelay: "0ms" }}>
           <div className="pipe-meta">
             <span className="pipe-index">01</span>
-            <div>
+            <div className="pipe-meta-text">
               <h2>Speech to code-mixed text</h2>
               <p className="pipe-model">
-                <code>saaras:v4</code> · mode: <code>codemix</code>{" "}
-                <span className={badgeClass}>{sourceLabel}</span>
+                <code>saaras:v4</code> · mode: <code>codemix</code>
               </p>
             </div>
-            <span className="pipe-status">Ready</span>
+            <div className="pipe-badges">
+              <span className={badgeClass}>{sourceLabel}</span>
+              <span className="pipe-status">Ready</span>
+            </div>
           </div>
           <div className="pipe-body">
             <p className="transcript-box">&ldquo;{payload.transcript}&rdquo;</p>
@@ -55,17 +59,19 @@ export function PipelineTrace({ payload, onBack, onContinue }: PipelineTraceProp
           </div>
         </article>
 
-        <article className="pipe-card" data-state="done">
+        <article className="pipe-card" data-state="done" style={{ animationDelay: "90ms" }}>
           <div className="pipe-meta">
             <span className="pipe-index">02</span>
-            <div>
+            <div className="pipe-meta-text">
               <h2>Procrastination triage &amp; routing</h2>
               <p className="pipe-model">
-                <code>sarvam-prism</code> · <code>POST /v2/systemone</code>{" "}
-                <span className={badgeClass}>{sourceLabel}</span>
+                <code>sarvam-prism</code> · <code>POST /v2/systemone</code>
               </p>
             </div>
-            <span className="pipe-status">Scored</span>
+            <div className="pipe-badges">
+              <span className={badgeClass}>{sourceLabel}</span>
+              <span className="pipe-status">Scored</span>
+            </div>
           </div>
           <div className="pipe-body">
             <div className="prism-grid">
@@ -74,28 +80,39 @@ export function PipelineTrace({ payload, onBack, onContinue }: PipelineTraceProp
                   Action route (<code>choice</code> · {payload.shouldDoNowPct}% act now)
                 </p>
                 <div className="bar-list">
-                  {payload.prismRoutes.map((route) => (
-                    <div key={route.label} className="bar-row">
-                      <span>{route.label}</span>
-                      <div className="bar-track">
-                        <div className="bar-fill" style={{ width: `${route.pct}%` }} />
+                  {payload.prismRoutes.map((route, idx) => {
+                    const isWinner = route.pct === maxPct && idx === 0;
+                    return (
+                      <div key={route.label} className={`bar-row${isWinner ? " winner" : ""}`}>
+                        <span>{route.label}</span>
+                        <div className="bar-track">
+                          <div
+                            className={`bar-fill${isWinner ? "" : " secondary"}`}
+                            style={{ width: `${route.pct}%` }}
+                          />
+                        </div>
+                        <span className="bar-pct">{route.pct}%</span>
                       </div>
-                      <span className="bar-pct">{route.pct}%</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
               <div className="score-tile">
                 <p className="mini-label">
                   Friction drop (<code>score</code>)
                 </p>
-                <p className="score-big">
-                  <span>{payload.frictionBefore}</span>
+                <p className="score-row">
+                  <span className="score-before">{payload.frictionBefore}</span>
                   <span className="score-arrow" aria-hidden="true">
                     →
                   </span>
-                  <span className="score-good">{payload.frictionAfter}</span>
-                  <span className="score-denom">/10</span>
+                  <span className="score-good">
+                    {payload.frictionAfter}
+                    <span className="score-denom">/10</span>
+                  </span>
+                  {frictionDelta > 0 ? (
+                    <span className="delta-chip">−{frictionDelta} pts</span>
+                  ) : null}
                 </p>
                 <p className="score-note">{payload.prismSummary}</p>
               </div>
@@ -103,17 +120,19 @@ export function PipelineTrace({ payload, onBack, onContinue }: PipelineTraceProp
           </div>
         </article>
 
-        <article className="pipe-card" data-state="done">
+        <article className="pipe-card" data-state="done" style={{ animationDelay: "180ms" }}>
           <div className="pipe-meta">
             <span className="pipe-index">03</span>
-            <div>
+            <div className="pipe-meta-text">
               <h2>One 2-minute step + ready draft</h2>
               <p className="pipe-model">
-                <code>sarvam-105b-conversations</code>{" "}
-                <span className={badgeClass}>{sourceLabel}</span>
+                <code>sarvam-105b-conversations</code>
               </p>
             </div>
-            <span className="pipe-status">Ready</span>
+            <div className="pipe-badges">
+              <span className={badgeClass}>{sourceLabel}</span>
+              <span className="pipe-status">Ready</span>
+            </div>
           </div>
           <div className="pipe-body">
             <p className="preview-step-label">First micro-step</p>
