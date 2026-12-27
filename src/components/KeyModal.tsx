@@ -140,7 +140,7 @@ export function KeyModal({ open, isLiveAvailable, byoKey, onSaveKey, onClose }: 
               id="judgeKeyInput"
               value={draftKey}
               onChange={(e) => setDraftKey(e.target.value)}
-              placeholder="Paste key for live calls (cleared on refresh)"
+              placeholder="Paste key (session only)"
               autoComplete="off"
             />
             <button
@@ -235,8 +235,9 @@ export function KeyModal({ open, isLiveAvailable, byoKey, onSaveKey, onClose }: 
                   <code>POST /api/unblock</code>
                 </td>
                 <td data-label="Sarvam Model">
-                  <span className="model-cell">
-                    <code>sarvam-prism</code> +{" "}
+                  <span className="model-cell model-pair">
+                    <code>sarvam-prism</code>
+                    <span className="model-sep"> + </span>
                     <code className="model-nowrap">sarvam-105b-conversations</code>
                   </span>
                 </td>

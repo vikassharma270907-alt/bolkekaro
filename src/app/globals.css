@@ -812,7 +812,7 @@ textarea:focus {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 9px 15px;
+  padding: 8px 15px;
   box-shadow: var(--shadow-xs);
   animation: riseIn 280ms var(--ease-out) both;
 }
@@ -1685,6 +1685,18 @@ textarea:focus {
     height: 44px;
   }
 
+  textarea {
+    display: block;
+  }
+
+  .char-count {
+    position: static;
+    display: block;
+    text-align: right;
+    margin-top: 4px;
+    padding-right: 2px;
+  }
+
   .capture-footer {
     flex-direction: column-reverse;
     align-items: stretch;
@@ -1734,10 +1746,18 @@ textarea:focus {
 
   .lang-segmented {
     width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    overflow-x: visible;
+    padding: 4px;
+    gap: 4px;
   }
 
   .lang-pill {
     min-height: 40px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
   }
 
   .timer-box {
@@ -1821,18 +1841,43 @@ textarea:focus {
     flex-shrink: 0;
   }
 
+  .status-table td[data-label="Sarvam Model"] {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .status-table code {
+    font-size: 0.74rem;
+  }
+
   .col-route {
     white-space: normal;
   }
 
+  .model-pair {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .model-pair .model-sep {
+    display: none;
+  }
+
+  .model-pair code:first-child::after {
+    content: " +";
+    color: var(--ink-muted);
+  }
+
   .model-nowrap {
-    white-space: normal;
-    word-break: break-word;
+    white-space: nowrap;
   }
 
   .model-cell {
-    text-align: right;
-    overflow-wrap: anywhere;
+    text-align: left;
+    overflow-wrap: normal;
   }
 
   .status-table .badge-ok,

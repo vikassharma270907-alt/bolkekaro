@@ -204,9 +204,18 @@ export const DEMO_SAMPLES: ActionPayload[] = [
   },
 ];
 
+function truncateAtWord(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const sliced = text.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const base = lastSpace > maxLen * 0.4 ? sliced.slice(0, lastSpace) : sliced;
+  return `${base.trimEnd().replace(/[,.;:!?]+$/, "")}…`;
+}
+
 export function buildSampleCustomPayload(rawText: string): ActionPayload {
   const clean = rawText.trim();
-  const short = clean.slice(0, 72);
+  const short = truncateAtWord(clean, 72);
+  const draftShort = truncateAtWord(clean, 90);
   return {
     id: "custom-sample",
     source: "sample",
@@ -231,31 +240,31 @@ export function buildSampleCustomPayload(rawText: string): ActionPayload {
       "en-HI": {
         step: `Poora task mat karo. Sirf 2 minute ke liye "${short}" ka sabse chhota first step kholo.`,
         why: "Add a SARVAM_API_KEY (env or Judge BYO Key) to run live sarvam-prism + sarvam-105b-conversations.",
-        draft: `Hey, main abhi bas 2-min timer laga ke ye start kar raha hoon: "${clean.slice(0, 90)}".`,
+        draft: `Hey, main abhi bas 2-min timer laga ke ye start kar raha hoon: "${draftShort}".`,
         nudge: "Shuru karna sabse mushkil hota hai. 2 minute do, phir decide karo rukna hai ya continue.",
       },
       "hi-IN": {
         step: `पूरा काम नहीं। बस 2 मिनट के लिए "${short}" का पहला छोटा कदम खोलो।`,
         why: "असली sarvam-prism और sarvam-105b-conversations चलाने के लिए SARVAM_API_KEY जोड़ें।",
-        draft: `अरे, मैं अभी 2 मिनट का टाइमर लगाकर यह शुरू कर रहा हूँ: "${clean.slice(0, 90)}"।`,
+        draft: `अरे, मैं अभी 2 मिनट का टाइमर लगाकर यह शुरू कर रहा हूँ: "${draftShort}"।`,
         nudge: "शुरुआत ही सबसे कठिन है। बस 2 मिनट देकर देखो।",
       },
       "en-IN": {
         step: `Skip the full task for now. Just open the smallest first piece of "${short}" for 2 minutes.`,
         why: "Add a SARVAM_API_KEY (env or Judge BYO Key) to run live sarvam-prism + sarvam-105b-conversations.",
-        draft: `Quick check-in: starting a 2-min timer on "${clean.slice(0, 90)}" right now.`,
+        draft: `Quick check-in: starting a 2-min timer on "${draftShort}" right now.`,
         nudge: "Starting is the hardest part. Give it 2 honest minutes.",
       },
       "mr-IN": {
         step: `पूर्ण काम नको. "${short}" ची पहिली छोटी पायरी फक्त 2 मिनिटं उघडा.`,
         why: "लाइव्ह कॉलसाठी SARVAM_API_KEY जोडा.",
-        draft: `मी आत्ता "${clean.slice(0, 90)}" साठी 2 मिनिटांचा टायमर लावून सुरू करत आहे.`,
+        draft: `मी आत्ता "${draftShort}" साठी 2 मिनिटांचा टायमर लावून सुरू करत आहे.`,
         nudge: "सुरुवात करणे सर्वात कठीण आहे. फक्त 2 मिनिटं द्या.",
       },
       "ta-IN": {
         step: `Full task vendam. "${short}" oda first chinna step-ai 2 nimisham open pannunga.`,
         why: "Live API call run panna SARVAM_API_KEY add pannunga.",
-        draft: `Naan ippo "${clean.slice(0, 90)}"-ku 2-min timer pottu start panren.`,
+        draft: `Naan ippo "${draftShort}"-ku 2-min timer pottu start panren.`,
         nudge: "Start panrathu dhaan kashtam. 2 nimisham try pannunga.",
       },
     },
