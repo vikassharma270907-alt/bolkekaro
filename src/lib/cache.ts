@@ -3,9 +3,12 @@ import { createHash } from "crypto";
 const MAX_ENTRIES = 100;
 const store = new Map<string, unknown>();
 
-export function makeCacheKey(scope: string, payload: unknown): string {
+export function makeCacheKey(scope: string, apiKey: string, payload: unknown): string {
+  const apiKeyHash = createHash("sha256").update(apiKey).digest("hex");
   const hash = createHash("sha256")
     .update(scope)
+    .update("::")
+    .update(apiKeyHash)
     .update("::")
     .update(JSON.stringify(payload))
     .digest("hex");

@@ -7,6 +7,23 @@ import type { ActionPayload } from "@/lib/types";
 
 export const maxDuration = 30;
 
+const MAX_DETECTED_LANG_CHARS = 24;
+const BCP47_TAG_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
+function normalizeDetectedLang(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_DETECTED_LANG_CHARS) return null;
+  if (trimmed.toLowerCase() === "unknown") return "unknown";
+
+  const parts = trimmed.split(/\s*\+\s*/);
+  if (parts.length < 1 || parts.length > 2) return null;
+  if (!parts.every((part) => BCP47_TAG_PATTERN.test(part))) return null;
+
+  const normalized = parts.join(" + ");
+  return normalized.length <= MAX_DETECTED_LANG_CHARS ? normalized : null;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => ({}))) as {
@@ -37,7 +54,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(buildSampleCustomPayload(excuse));
     }
 
-    const cacheKey = makeCacheKey("unblock", { excuse });
+    const detectedLang = normalizeDetectedLang(body.detectedLang);
+
+    const cacheKey = makeCacheKey("unblock", apiKey, { excuse, detectedLang });
     const cached = getCached<ActionPayload>(cacheKey);
     if (cached) {
       return NextResponse.json({ ...cached, source: "cache" });
@@ -45,7 +64,6 @@ export async function POST(req: NextRequest) {
 
     checkRateLimit(req);
 
-    const detectedLang = typeof body.detectedLang === "string" ? body.detectedLang.trim() : null;
     const prism = await triageWithPrism(apiKey, excuse);
     const payload = await generateActionPlan(apiKey, excuse, prism, detectedLang);
 

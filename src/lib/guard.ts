@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const MAX_CALLS_PER_WINDOW = 18;
+const MAX_TRACKED_IPS = 500;
+// In-memory per-instance rate-limit store; swap for a shared store (e.g. Redis/KV)
+// in multi-instance production deployments.
 const hitsByIp = new Map<string, { count: number; resetAt: number }>();
 
 export const LIMITS = {
@@ -44,20 +47,53 @@ export function resolveApiKey(req: NextRequest): string | null {
   return null;
 }
 
-export function checkRateLimit(req: NextRequest): void {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip")?.trim() ||
-    "local";
-  const now = Date.now();
-  if (hitsByIp.size >= 500) {
-    for (const [k, v] of hitsByIp) {
-      if (v.resetAt <= now) hitsByIp.delete(k);
+function parseRightmostIp(value: string | null): string | null {
+  if (!value) return null;
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : null;
+}
+
+export function extractClientIp(req: Pick<Request, "headers">): string {
+  const candidates: Array<string | null> = [];
+  if (process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV)) {
+    candidates.push(req.headers.get("x-vercel-forwarded-for"));
+  }
+  if (process.env.TRUST_CF_CONNECTING_IP === "1") {
+    candidates.push(req.headers.get("cf-connecting-ip"));
+  }
+  candidates.push(req.headers.get("x-real-ip"), req.headers.get("x-forwarded-for"));
+
+  for (const raw of candidates) {
+    const ip = parseRightmostIp(raw);
+    if (ip) {
+      return ip;
     }
   }
+  return "local";
+}
+
+export function checkRateLimit(req: NextRequest): void {
+  const ip = extractClientIp(req);
+  const now = Date.now();
   const current = hitsByIp.get(ip);
 
   if (!current || current.resetAt <= now) {
+    if (current) {
+      hitsByIp.delete(ip);
+    }
+    if (hitsByIp.size >= MAX_TRACKED_IPS) {
+      for (const [k, v] of hitsByIp) {
+        if (v.resetAt <= now) hitsByIp.delete(k);
+      }
+      while (hitsByIp.size >= MAX_TRACKED_IPS) {
+        const oldestIp = hitsByIp.keys().next().value;
+        if (oldestIp === undefined) break;
+        hitsByIp.delete(oldestIp);
+      }
+    }
     hitsByIp.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
     return;
   }
