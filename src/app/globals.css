@@ -1145,6 +1145,11 @@ textarea:focus {
   cursor: wait;
 }
 
+.lang-select {
+  appearance: auto;
+  padding-right: 8px;
+}
+
 .lang-status {
   margin: 0;
   font-size: 0.78rem;

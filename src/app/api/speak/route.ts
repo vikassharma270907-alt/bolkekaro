@@ -6,7 +6,19 @@ import type { SarvamTranslateCode, SpeakResponse } from "@/lib/types";
 
 export const maxDuration = 30;
 
-const ALLOWED_TTS_LANGS = new Set<SarvamTranslateCode>(["hi-IN", "en-IN", "mr-IN", "ta-IN"]);
+const ALLOWED_TTS_LANGS = new Set<SarvamTranslateCode>([
+  "hi-IN",
+  "en-IN",
+  "mr-IN",
+  "ta-IN",
+  "bn-IN",
+  "te-IN",
+  "gu-IN",
+  "kn-IN",
+  "ml-IN",
+  "pa-IN",
+  "od-IN",
+]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,7 +46,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cacheKey = makeCacheKey("speak", { text, languageCode });
+    const cacheKey = makeCacheKey("speak", apiKey, { text, languageCode });
     const cached = getCached<Omit<SpeakResponse, "source">>(cacheKey);
     if (cached) {
       return NextResponse.json({ source: "cache", ...cached });

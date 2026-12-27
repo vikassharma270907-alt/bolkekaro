@@ -6,7 +6,19 @@ import type { SarvamTranslateCode, TranslateResponse } from "@/lib/types";
 
 export const maxDuration = 30;
 
-const ALLOWED_TARGETS = new Set<SarvamTranslateCode>(["hi-IN", "en-IN", "mr-IN", "ta-IN"]);
+const ALLOWED_TARGETS = new Set<SarvamTranslateCode>([
+  "hi-IN",
+  "en-IN",
+  "mr-IN",
+  "ta-IN",
+  "bn-IN",
+  "te-IN",
+  "gu-IN",
+  "kn-IN",
+  "ml-IN",
+  "pa-IN",
+  "od-IN",
+]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,7 +32,10 @@ export async function POST(req: NextRequest) {
 
     const target = typeof body.targetLanguageCode === "string" ? body.targetLanguageCode : "";
     if (!ALLOWED_TARGETS.has(target as SarvamTranslateCode)) {
-      throw new SarvamHttpError(400, "Unsupported language code. Use hi-IN, en-IN, mr-IN, or ta-IN.");
+      throw new SarvamHttpError(
+        400,
+        "Unsupported language code. Use hi-IN, en-IN, mr-IN, ta-IN, bn-IN, te-IN, gu-IN, kn-IN, ml-IN, pa-IN, or od-IN (not or-IN)."
+      );
     }
     const targetLanguageCode = target as SarvamTranslateCode;
 
@@ -41,7 +56,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cacheKey = makeCacheKey("translate", { step, why, draft, nudge, targetLanguageCode });
+    const cacheKey = makeCacheKey("translate", apiKey, { step, why, draft, nudge, targetLanguageCode });
     const cached = getCached<Omit<TranslateResponse, "source">>(cacheKey);
     if (cached) {
       return NextResponse.json({ source: "cache", ...cached });

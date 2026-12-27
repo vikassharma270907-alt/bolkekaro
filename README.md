@@ -10,7 +10,7 @@ Turn one messy spoken or typed Hinglish excuse into:
 1. **Calibrated triage** (`sarvam-prism`: should you act now, blocker type, starting friction)
 2. **One 2-minute micro-step + copy-ready draft** (`sarvam-105b-conversations`)
 3. **A spoken voice nudge** (`bulbul:v4-flash`)
-4. **Regional language switching** (`mayura:v1`: `en-IN`, `hi-IN`, `mr-IN`, `ta-IN`)
+4. **Regional language switching** (`mayura:v1`: all 10 Indian languages `hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `pa-IN`, `od-IN` + `en-IN` and Hinglish; note Odia uses `od-IN`, not `or-IN`)
 
 All behind server-side Next.js Route Handlers with zero-credit **Demo Sample** mode and SHA-256 caching so judges can test instantaneously without burning credits.
 
@@ -36,7 +36,7 @@ flowchart LR
 | `POST /api/unblock` (step 1) | `sarvam-prism` | `POST /v2/systemone` | Batched `noul` + `choice` + `score` triage in one call |
 | `POST /api/unblock` (step 2) | `sarvam-105b-conversations` | `POST /v2/chat/completions` | Generates 1 crisp 2-minute step, a ready draft, and a <=160-char spoken nudge |
 | `POST /api/speak` | `bulbul:v4-flash` | `POST /text-to-speech` | Speaks the nudge in MP3 using explicit `model`, `language_code`, and `speaker` |
-| `POST /api/translate` | `mayura:v1` | `POST /translate` | Switches output across `hi-IN`, `en-IN`, `mr-IN`, and `ta-IN` (`modern-colloquial`) |
+| `POST /api/translate` | `mayura:v1` | `POST /translate` | Switches output across all 10 Indian languages (`hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `pa-IN`, `od-IN`) + `en-IN` (`modern-colloquial`; Odia uses `od-IN`, not `or-IN`) |
 
 All requests authenticate with the `api-subscription-key` header (never `Authorization: Bearer`).
 

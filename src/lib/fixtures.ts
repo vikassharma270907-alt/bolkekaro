@@ -1,11 +1,26 @@
 import type { ActionPayload, LanguageOption } from "./types";
 
-export const LANGUAGE_OPTIONS: LanguageOption[] = [
+export const PRIMARY_LANGUAGE_OPTIONS: LanguageOption[] = [
   { code: "en-HI", label: "Hinglish", shortTag: "HI+EN" },
   { code: "hi-IN", label: "Hindi · HI", shortTag: "HI" },
   { code: "en-IN", label: "English", shortTag: "EN" },
   { code: "mr-IN", label: "Marathi · MR", shortTag: "MR" },
   { code: "ta-IN", label: "Tamil · TA", shortTag: "TA" },
+];
+
+export const EXTRA_LANGUAGE_OPTIONS: LanguageOption[] = [
+  { code: "bn-IN", label: "Bengali · BN", shortTag: "BN" },
+  { code: "te-IN", label: "Telugu · TE", shortTag: "TE" },
+  { code: "gu-IN", label: "Gujarati · GU", shortTag: "GU" },
+  { code: "kn-IN", label: "Kannada · KN", shortTag: "KN" },
+  { code: "ml-IN", label: "Malayalam · ML", shortTag: "ML" },
+  { code: "pa-IN", label: "Punjabi · PA", shortTag: "PA" },
+  { code: "od-IN", label: "Odia · OD", shortTag: "OD" },
+];
+
+export const LANGUAGE_OPTIONS: LanguageOption[] = [
+  ...PRIMARY_LANGUAGE_OPTIONS,
+  ...EXTRA_LANGUAGE_OPTIONS,
 ];
 
 export const DEFAULT_KEYTERMS = [

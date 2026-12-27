@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LANGUAGE_OPTIONS } from "@/lib/fixtures";
+import {
+  EXTRA_LANGUAGE_OPTIONS,
+  LANGUAGE_OPTIONS,
+  PRIMARY_LANGUAGE_OPTIONS,
+} from "@/lib/fixtures";
 import type {
   ActionPayload,
   LocalizedAction,
@@ -182,7 +186,10 @@ export function ActionCard({
     }
 
     if (!isLiveAvailable && !byoKey) {
-      setTranslateNote("Add SARVAM_API_KEY to translate live output with mayura:v1.");
+      const label = LANGUAGE_OPTIONS.find((o) => o.code === target)?.label || target;
+      setTranslateNote(
+        `Add SARVAM_API_KEY (or Judge BYO Key) to translate live into ${label} with mayura:v1.`
+      );
       return;
     }
 
@@ -349,7 +356,7 @@ export function ActionCard({
           <code>mayura:v1</code> <span className={badgeClass}>{badgeText}</span>
         </span>
         <div className="lang-segmented" role="group" aria-label="Output language">
-          {LANGUAGE_OPTIONS.map((opt) => (
+          {PRIMARY_LANGUAGE_OPTIONS.map((opt) => (
             <button
               key={opt.code}
               type="button"
@@ -361,6 +368,23 @@ export function ActionCard({
               {opt.label}
             </button>
           ))}
+          <select
+            className={`lang-pill lang-select${EXTRA_LANGUAGE_OPTIONS.some((o) => o.code === lang) ? " active" : ""}`}
+            aria-label="More Indian languages"
+            value={EXTRA_LANGUAGE_OPTIONS.some((o) => o.code === lang) ? lang : ""}
+            disabled={translating}
+            onChange={(e) => {
+              const code = e.target.value as SupportedLangCode;
+              if (code) void handleSelectLanguage(code);
+            }}
+          >
+            <option value="">+7 languages</option>
+            {EXTRA_LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
         {translateNote ? (
           <span className="micro-note lang-status" role="status" aria-live="polite">

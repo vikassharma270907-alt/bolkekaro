@@ -1,5 +1,16 @@
-export type SupportedLangCode = "en-HI" | "hi-IN" | "en-IN" | "mr-IN" | "ta-IN";
-export type SarvamTranslateCode = "hi-IN" | "en-IN" | "mr-IN" | "ta-IN";
+export type SarvamTranslateCode =
+  | "hi-IN"
+  | "en-IN"
+  | "mr-IN"
+  | "ta-IN"
+  | "bn-IN"
+  | "te-IN"
+  | "gu-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "pa-IN"
+  | "od-IN";
+export type SupportedLangCode = "en-HI" | SarvamTranslateCode;
 
 export interface LanguageOption {
   code: SupportedLangCode;
