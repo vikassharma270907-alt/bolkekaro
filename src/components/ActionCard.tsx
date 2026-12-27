@@ -343,13 +343,12 @@ export function ActionCard({
             </button>
           ))}
         </div>
+        {translateNote ? (
+          <span className="micro-note lang-status" role="status" aria-live="polite">
+            {translateNote}
+          </span>
+        ) : null}
       </div>
-
-      {translateNote ? (
-        <p className="micro-note" role="status" aria-live="polite" style={{ marginBottom: 12 }}>
-          {translateNote}
-        </p>
-      ) : null}
 
       <div className="action-grid">
         <article className="card focus-card">
