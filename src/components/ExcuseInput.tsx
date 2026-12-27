@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { DEMO_SAMPLES } from "@/lib/fixtures";
+import type { TranscribeResponse } from "@/lib/types";
+
+interface ExcuseInputProps {
+  selectedSampleId: string;
+  customText: string;
+  isLiveAvailable: boolean;
+  byoKey: string;
+  loading: boolean;
+  errorMessage: string;
+  onSelectSample: (id: string) => void;
+  onChangeCustomText: (value: string) => void;
+  onSubmit: (detectedLang?: string) => void;
+}
+
+export function ExcuseInput({
+  selectedSampleId,
+  customText,
+  isLiveAvailable,
+  byoKey,
+  loading,
+  errorMessage,
+  onSelectSample,
+  onChangeCustomText,
+  onSubmit,
+}: ExcuseInputProps) {
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [micSeconds, setMicSeconds] = useState(0);
+  const [micStatus, setMicStatus] = useState("");
+  const [detectedLang, setDetectedLang] = useState<string | undefined>(undefined);
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const tickRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (tickRef.current !== null) window.clearInterval(tickRef.current);
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
+    };
+  }, []);
+
+  async function uploadAudio(blob: Blob) {
+    setTranscribing(true);
+    setMicStatus("Transcribing with saaras:v4 (codemix)...");
+    try {
+      const form = new FormData();
+      form.append("file", blob, "excuse.webm");
+      const headers: HeadersInit = byoKey ? { "x-sarvam-key": byoKey } : {};
+      const res = await fetch("/api/transcribe", {
+        method: "POST",
+        headers,
+        body: form,
+      });
+      const data = (await res.json()) as Partial<TranscribeResponse> & { error?: string };
+      if (!res.ok || !data.transcript) {
+        setMicStatus(data.error || "Could not transcribe audio. Try typing your excuse instead.");
+        return;
+      }
+      onChangeCustomText(data.transcript);
+      setDetectedLang(data.languageCode ?? undefined);
+      setMicStatus(
+        data.languageCode
+          ? `Transcribed (${data.languageCode}). Review or hit Break it down.`
+          : "Transcribed. Review or hit Break it down."
+      );
+    } catch {
+      setMicStatus("Network error during transcription. Try typing your excuse instead.");
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function handleToggleMic() {
+    if (recording && recorderRef.current) {
+      recorderRef.current.stop();
+      return;
+    }
+
+    if (!isLiveAvailable && !byoKey) {
+      setMicStatus(
+        "Live mic transcription needs SARVAM_API_KEY (server env or Judge BYO Key). Pick a 0-credit sample or type above."
+      );
+      return;
+    }
+
+    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setMicStatus("This browser does not support audio recording. Pick a sample or type instead.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (tickRef.current !== null) {
+          window.clearInterval(tickRef.current);
+          tickRef.current = null;
+        }
+        setRecording(false);
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size > 0) {
+          void uploadAudio(blob);
+        } else {
+          setMicStatus("Empty clip captured. Try holding record for 2 seconds.");
+        }
+      };
+
+      setMicSeconds(0);
+      setMicStatus("Recording... max 15s (click again to stop).");
+      setRecording(true);
+      recorder.start();
+
+      tickRef.current = window.setInterval(() => {
+        setMicSeconds((prev) => {
+          const next = prev + 1;
+          if (next >= 15 && recorderRef.current?.state === "recording") {
+            recorderRef.current.stop();
+          }
+          return next;
+        });
+      }, 1000);
+    } catch {
+      setMicStatus("Microphone permission denied. Pick a sample note or type your excuse above.");
+    }
+  }
+
+  return (
+    <section aria-labelledby="captureHeading">
+      <div className="hero">
+        <p className="eyebrow">Sarvam Year-End Hackathon · Resolution 05</p>
+        <h1 id="captureHeading">
+          Bol do. <em>2 minute</em> mein shuru.
+        </h1>
+        <p className="lede">
+          Speak or pick a messy excuse you are putting off. BolKeKaro breaks it into{" "}
+          <strong>one tiny first step</strong>, a ready-to-send draft, and a spoken nudge.
+        </p>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h2>Pick a 0-credit sample voice note</h2>
+          <span className="sample-tag">Demo Sample</span>
+        </div>
+
+        <div className="sample-list" role="radiogroup" aria-label="Sample voice notes">
+          {DEMO_SAMPLES.map((item) => {
+            const selected = customText.trim().length === 0 && item.id === selectedSampleId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`sample-item${selected ? " selected" : ""}`}
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  onSelectSample(item.id);
+                  setDetectedLang(undefined);
+                  setMicStatus("");
+                }}
+              >
+                <div className="sample-item-top">
+                  <span className="sample-item-title">{item.title}</span>
+                  <span className="sample-item-lang">{item.langTag}</span>
+                </div>
+                <p className="sample-item-quote">&ldquo;{item.input}&rdquo;</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="divider">
+          <span>or speak / type your own messy excuse</span>
+        </div>
+
+        <label htmlFor="customInput" className="sr-only">
+          Type a messy task you are procrastinating on
+        </label>
+        <textarea
+          id="customInput"
+          rows={2}
+          maxLength={400}
+          value={customText}
+          onChange={(e) => onChangeCustomText(e.target.value)}
+          placeholder='e.g. "Kal assignment submit karna hai, laptop kholne ka bilkul mann nahi kar raha..."'
+        />
+
+        <div className="capture-footer">
+          <div className="mic-group">
+            <button
+              type="button"
+              className={`btn-mic${recording ? " recording" : ""}`}
+              onClick={handleToggleMic}
+              disabled={transcribing || loading}
+            >
+              <span className="mic-dot" aria-hidden="true" />
+              {recording
+                ? `Stop (${15 - micSeconds}s left)`
+                : transcribing
+                  ? "Transcribing..."
+                  : "Record voice (<=15s)"}
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => onSubmit(detectedLang)}
+            disabled={loading || recording || transcribing}
+          >
+            {loading ? "Breaking it down..." : "Break it down →"}
+          </button>
+        </div>
+
+        {micStatus ? (
+          <p className="micro-note" role="status" aria-live="polite">
+            {micStatus}
+          </p>
+        ) : null}
+
+        {errorMessage ? (
+          <p className="error-banner" role="alert">
+            {errorMessage}
+          </p>
+        ) : null}
+      </div>
+
+      <p className="footnote">
+        5 Sarvam APIs: <code>saaras:v4</code>, <code>sarvam-prism</code>,{" "}
+        <code>sarvam-105b-conversations</code>, <code>bulbul:v4-flash</code>, and{" "}
+        <code>mayura:v1</code>. Keys stay strictly server-side.
+      </p>
+    </section>
+  );
+}
