@@ -1767,8 +1767,14 @@ textarea:focus {
     height: 44px;
   }
 
+  .capture-card {
+    padding: 14px;
+  }
+
   textarea {
     display: block;
+    min-height: 92px;
+    line-height: 1.45;
   }
 
   .char-count {
@@ -1782,6 +1788,27 @@ textarea:focus {
   .capture-footer {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+
+  .mic-group {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .voice-mode-toggle,
+  .btn-tool-chip {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 40px;
+    padding: 6px 6px;
+    font-size: 0.71rem;
+    gap: 4px;
+  }
+
+  .btn-tool-chip svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
   }
 
   .capture-footer .btn-primary,
