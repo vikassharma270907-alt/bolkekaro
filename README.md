@@ -1,23 +1,35 @@
 # BolKeKaro
 
-**Bol do. 2 minute mein shuru.**
-Built for the **Sarvam Year-End Hackathon 2026** (Resolution 05: *Stop Procrastinating*).
+Speak your excuse in Hinglish or an Indian language, get one 2-minute micro-step plus a copy-ready draft.
 
-- **Live Demo (Demo Sample mode / Judge BYO Key):** [https://bolkekaro.vercel.app](https://bolkekaro.vercel.app)
-- **GitHub Repository:** [https://github.com/vikassharma270907-alt/bolkekaro](https://github.com/vikassharma270907-alt/bolkekaro)
+- **Track:** Stop Procrastinating (Sarvam Year-End Hackathon 2026)
+- **Live:** https://bolkekaro.vercel.app/
+- **Demo video:** https://youtu.be/103sMzOc2kY
+- **GitHub:** https://github.com/vikassharma270907-alt/bolkekaro
 
-Turn one messy spoken excuse, typed thought, or stuck PDF/photo into:
-1. **Calibrated triage** (`sarvam-prism`: should you act now, blocker type, starting friction)
-2. **One 2-minute micro-step + copy-ready draft** (`sarvam-105b-conversations`)
-3. **A spoken voice nudge** (`bulbul:v4-flash`)
-4. **Regional language switching** (`mayura:v1`: all 10 Indian languages `hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `pa-IN`, `od-IN` + `en-IN` and Hinglish; note Odia uses `od-IN`, not `or-IN`)
-5. **Clean voice polishing** (`dictate-v1-2026-11-05` via `POST /v2/dictate`: raw transcript vs clean message + vocabulary fixes)
-6. **Semantic pattern matching** (`embeddinggemma-2` via Token Factory `POST /v2/embeddings`)
-7. **Stuck PDF / photo parsing** (`sarvam-vision-v1` via Document AI `POST /doc-ai/v1/job/parse`)
+## Try in 30 seconds
 
-All behind server-side Next.js Route Handlers with zero-credit **Demo Sample** mode and SHA-256 caching so judges can test instantaneously without burning credits.
+1. Open the live demo at https://bolkekaro.vercel.app/.
+2. Pick a **0-credit sample voice note** (`Exam prep block` is pre-selected; **Demo Sample** is a badge, not a button) and click **Break it down →** — no API key needed.
+3. Or click **Judge BYO Key** in the top bar, paste your key, and click **Use for session** (React memory only — never stored in `localStorage` or cookies; clears on refresh).
+4. Speak or type one excuse (**Record voice (<=15s)**, toggle **Raw STT** / **Dictate ON** for **Dictate clean (<=15s)**, **Scan PDF/photo**, or **Match pattern**), then click **Break it down →** → **See my 2-minute step →** (or **Skip to action →**) to get your micro-step (**Start 2-min timer** / **Mark done**), ready draft (**Copy draft**), and spoken nudge (**Play nudge** with a key, or **Preview** in Demo Sample mode).
+
+## Sarvam products used (8)
+
+| Product | Where used | File/path in repo |
+| :--- | :--- | :--- |
+| `saaras:v4` (Speech-to-Text, `codemix`) | Converts `<=15s` voice excuses into code-mixed text with keyterms | `src/app/api/transcribe/route.ts`, `src/lib/sarvam.ts` |
+| `dictate-v1-2026-11-05` (Dictate) | Polishes voice input into clean text with vocabulary corrections (**Dictate ON**) | `src/app/api/dictate/route.ts`, `src/lib/sarvam.ts` |
+| `sarvam-vision-v1` (Document AI) | Parses stuck PDFs, bills, or photos (`<=4 MB`) into text (**Scan PDF/photo**) | `src/app/api/doc-parse/route.ts`, `src/lib/sarvam.ts` |
+| `embeddinggemma-2` (Token Factory Embeddings) | Matches excuses semantically to starter patterns on demand (**Match pattern**) | `src/app/api/similar/route.ts`, `src/lib/sarvam.ts` |
+| `sarvam-prism` (System One Decisions) | Batched `noul` + `choice` + `score` procrastination triage | `src/app/api/unblock/route.ts`, `src/lib/sarvam.ts` |
+| `sarvam-105b-conversations` (Chat Completions v2) | Generates 1 two-minute micro-step, copy-ready draft, and `<=160`-char nudge | `src/app/api/unblock/route.ts`, `src/lib/sarvam.ts` |
+| `bulbul:v4-flash` (Text-to-Speech) | Synthesizes MP3 spoken nudge with explicit `model`, `language_code`, and `speaker` | `src/app/api/speak/route.ts`, `src/lib/sarvam.ts` |
+| `mayura:v1` (Translate) | Translates output across 10 Indian languages + `en-IN` (`modern-colloquial`; Odia is `od-IN`) | `src/app/api/translate/route.ts`, `src/lib/sarvam.ts` |
 
 ## Architecture
+
+Input text / voice (`saaras:v4` or `dictate-v1-2026-11-05`) / PDF-photo (`sarvam-vision-v1`) -> Prism triage (`sarvam-prism`) -> 105B Conversations micro-step (`sarvam-105b-conversations`) -> Bulbul voice (`bulbul:v4-flash`) + Mayura translation (`mayura:v1`), plus on-demand Embeddings matching (`embeddinggemma-2`) on Step 1.
 
 ```mermaid
 flowchart LR
