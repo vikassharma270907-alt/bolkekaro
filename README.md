@@ -14,7 +14,7 @@ Speak your excuse in Hinglish or an Indian language, get one 2-minute micro-step
 3. Or click **Judge BYO Key** in the top bar, paste your key, and click **Use for session** (React memory only — never stored in `localStorage` or cookies; clears on refresh).
 4. Speak or type one excuse (**Record voice (<=15s)**, toggle **Raw STT** / **Dictate ON** for **Dictate clean (<=15s)**, **Scan PDF/photo**, or **Match pattern**), then click **Break it down →** → **See my 2-minute step →** (or **Skip to action →**) to get your micro-step (**Start 2-min timer** / **Mark done**), ready draft (**Copy draft**), and spoken nudge (**Play nudge** with a key, or **Preview** in Demo Sample mode).
 
-## Sarvam products used (8)
+## Sarvam products used (11)
 
 | Product | Where used | File/path in repo |
 | :--- | :--- | :--- |
@@ -26,6 +26,9 @@ Speak your excuse in Hinglish or an Indian language, get one 2-minute micro-step
 | `sarvam-105b-conversations` (Chat Completions v2) | Generates 1 two-minute micro-step, copy-ready draft, and `<=160`-char nudge | `src/app/api/unblock/route.ts`, `src/lib/sarvam.ts` |
 | `bulbul:v4-flash` (Text-to-Speech) | Synthesizes MP3 spoken nudge with explicit `model`, `language_code`, and `speaker` | `src/app/api/speak/route.ts`, `src/lib/sarvam.ts` |
 | `mayura:v1` (Translate) | Translates output across 10 Indian languages + `en-IN` (`modern-colloquial`; Odia is `od-IN`) | `src/app/api/translate/route.ts`, `src/lib/sarvam.ts` |
+| `dubbing` (Content Studio) | Dubs a video/audio file into multiple Indian languages with export options | `src/app/api/content-studio/route.ts`, `src/lib/content-studio.ts` |
+| `voice-agents` (Samvaad) | Deploys an AI calling agent and places instant outbound calls | `src/app/api/voice-agents/route.ts`, `src/lib/voice-agents.ts` |
+| `cowork` (Agentic workspace) | Documented workflow: reusable agents with Connectors to Gmail/Slack/GitHub/Notion | `README.md` (integration pattern below) |
 
 ## Architecture
 
@@ -33,10 +36,12 @@ Input text / voice (`saaras:v4` or `dictate-v1-2026-11-05`) / PDF-photo (`sarvam
 
 ```mermaid
 flowchart LR
-    U["Browser<br/>Voice / PDF / Photo / Text"] --> STT["/api/transcribe<br/>saaras:v4 (codemix)"]
+    U["Browser<br/>Voice / PDF / Photo / Text / Video"] --> STT["/api/transcribe<br/>saaras:v4 (codemix)"]
     U --> DICT["/api/dictate<br/>dictate-v1-2026-11-05"]
     U --> DOC["/api/doc-parse<br/>sarvam-vision-v1 (Doc AI)"]
     U --> SIM["/api/similar<br/>embeddinggemma-2 (Token Factory)"]
+    U --> CS["/api/content-studio<br/>dubbing / voice cloning"]
+    U --> VA["/api/voice-agents<br/>deploy agent / place call"]
     U --> UNB["/api/unblock"]
     STT --> UNB
     DICT --> UNB
