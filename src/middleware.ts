@@ -1,10 +1,9 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
-const hasClerk = Boolean(
-  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() &&
-    process.env.CLERK_SECRET_KEY?.trim()
-);
+const pk = process.env["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"]?.trim() ?? "";
+const sk = process.env["CLERK_SECRET_KEY"]?.trim() ?? "";
+const hasClerk = pk.startsWith("pk_") && sk.startsWith("sk_");
 
 const runClerk = clerkMiddleware();
 

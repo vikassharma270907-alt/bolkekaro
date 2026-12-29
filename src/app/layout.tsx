@@ -7,6 +7,7 @@ import {
   Plus_Jakarta_Sans,
 } from "next/font/google";
 import { AppAuthProvider } from "@/components/AppAuthProvider";
+import { hasClerkConfigured } from "@/lib/auth";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -53,16 +54,16 @@ export const metadata: Metadata = {
     "Turn a messy Hinglish or Indian-language voice excuse into one 2-minute first step, a ready draft, and a spoken nudge using 8 Sarvam AI APIs.",
 };
 
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const clerkPk =
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() &&
-    process.env.CLERK_SECRET_KEY?.trim()
-      ? process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.trim()
-      : "";
+  const clerkPk = hasClerkConfigured()
+    ? process.env["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"]?.trim() ?? ""
+    : "";
   return (
     <html
       lang="en"

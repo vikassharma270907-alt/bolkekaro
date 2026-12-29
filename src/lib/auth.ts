@@ -256,20 +256,19 @@ export async function getSessionUser(req: NextRequest): Promise<AuthUser | null>
   if (hasClerkConfigured()) {
     try {
       const { userId } = await auth();
-      if (userId) {
-        const u = await currentUser();
-        if (u) {
-          const email = u.primaryEmailAddress?.emailAddress ?? "";
-          return {
-            id: `clerk:${userId}`,
-            email,
-            name: u.fullName || u.firstName || email.split("@")[0] || "Builder",
-            picture: u.imageUrl || null,
-          };
-        }
-      }
+      if (!userId) return null;
+      const u = await currentUser();
+      if (!u) return null;
+      const email = u.primaryEmailAddress?.emailAddress ?? "";
+      return {
+        id: `clerk:${userId}`,
+        email,
+        name: u.fullName || u.firstName || email.split("@")[0] || "Builder",
+        picture: u.imageUrl || null,
+      };
     } catch {
-      // Fall through cleanly to legacy cookie or anonymous mode
+      // Clerk is authoritative when configured; never fall back to legacy cookies.
+      return null;
     }
   }
 
