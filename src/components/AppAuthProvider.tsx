@@ -9,18 +9,36 @@ export function useClerkEnabled(): boolean {
   return useContext(ClerkEnabledContext);
 }
 
+const LAST_CLERK_USER_KEY = "bolkekaro:clerk-last-user:v1";
+
 function ClerkSessionSync() {
   const { isLoaded, userId } = useAuth();
-  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+  const prevUserIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!isLoaded) return;
-    const current = userId ?? null;
-    const prev = prevUserIdRef.current;
+    const current = userId ?? "";
+    const prevInMem = prevUserIdRef.current;
     prevUserIdRef.current = current;
-    if (prev === undefined || prev === current) return;
 
-    if (prev !== null) {
+    let prevStored = "";
+    try {
+      prevStored = window.localStorage.getItem(LAST_CLERK_USER_KEY) ?? "";
+      if (current) {
+        window.localStorage.setItem(LAST_CLERK_USER_KEY, current);
+      } else {
+        window.localStorage.removeItem(LAST_CLERK_USER_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const userChangedFromNonEmpty =
+      (prevStored !== "" && prevStored !== current) ||
+      (prevInMem !== undefined && prevInMem !== "" && prevInMem !== current);
+    const inMemChanged = prevInMem !== undefined && prevInMem !== current;
+
+    if (userChangedFromNonEmpty) {
       try {
         window.localStorage.removeItem("bolkekaro:wins:v1");
         window.localStorage.removeItem("bolkekaro:presets:v1");
@@ -28,7 +46,10 @@ function ClerkSessionSync() {
         // Ignore storage errors
       }
     }
-    window.dispatchEvent(new Event("bolkekaro:auth-changed"));
+
+    if (userChangedFromNonEmpty || inMemChanged) {
+      window.dispatchEvent(new Event("bolkekaro:auth-changed"));
+    }
   }, [isLoaded, userId]);
 
   return null;

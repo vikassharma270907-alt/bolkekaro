@@ -99,7 +99,11 @@ function mergeWinLists(primary: WinRecord[], secondary: WinRecord[]): WinRecord[
   return merged.slice(0, MAX_LOCAL_WINS);
 }
 
-export async function loadWinsWithSync(clientId: string): Promise<WinsState> {
+export async function loadWinsWithSync(
+  clientId: string,
+  options?: { signal?: AbortSignal }
+): Promise<WinsState> {
+  const signal = options?.signal;
   const localWins = loadLocalWins();
   const localSummary = summarizeWins(localWins);
 
@@ -117,6 +121,7 @@ export async function loadWinsWithSync(clientId: string): Promise<WinsState> {
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
+      signal,
     });
     const data = (await res.json().catch(() => null)) as {
       mode?: string;
@@ -131,6 +136,15 @@ export async function loadWinsWithSync(clientId: string): Promise<WinsState> {
         totalWins: localSummary.totalWins,
         streakDays: localSummary.streakDays,
         syncMode: res.ok ? "local" : "offline",
+      };
+    }
+
+    if (signal?.aborted) {
+      return {
+        wins: [],
+        totalWins: 0,
+        streakDays: 0,
+        syncMode: "local",
       };
     }
 

@@ -72,13 +72,17 @@ function mergePresets(remote: PresetRecord[], local: PresetRecord[]): {
   return { merged: merged.slice(0, MAX_LOCAL_PRESETS), hasLocalOnly };
 }
 
-export async function loadPresetsWithSync(): Promise<PresetsState> {
+export async function loadPresetsWithSync(options?: {
+  signal?: AbortSignal;
+}): Promise<PresetsState> {
+  const signal = options?.signal;
   const local = loadLocalPresets();
   try {
     const res = await fetch("/api/presets", {
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
+      signal,
     });
     const data = (await res.json().catch(() => null)) as {
       mode?: string;
@@ -87,6 +91,9 @@ export async function loadPresetsWithSync(): Promise<PresetsState> {
 
     if (!res.ok || !data || data.mode !== "postgres") {
       return { presets: local, syncMode: res.ok ? "local" : "offline" };
+    }
+    if (signal?.aborted) {
+      return { presets: [], syncMode: "local" };
     }
     const remote = Array.isArray(data.presets) ? data.presets : [];
     const { merged, hasLocalOnly } = mergePresets(remote, local);

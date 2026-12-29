@@ -77,31 +77,53 @@ export function BolKeKaroApp() {
   const tourTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    const id = getOrCreateClientId();
-    setClientId(id);
-    setTodayKey(getIstDayKey());
+    let syncGen = 0;
+    let activeController: AbortController | null = null;
 
-    void loadWinsWithSync(id).then((state) => {
-      setWins(state.wins);
-      setTotalWins(state.totalWins);
-      setStreakDays(state.streakDays);
-      setSyncMode(state.syncMode);
-    });
+    function startAccountSync(resetFirst: boolean) {
+      syncGen += 1;
+      const gen = syncGen;
+      if (activeController) activeController.abort();
+      const controller = new AbortController();
+      activeController = controller;
 
-    void loadPresetsWithSync().then((state) => {
-      setPresets(state.presets);
-      setPresetsSyncMode(state.syncMode);
-    });
+      const freshId = getOrCreateClientId();
+      setClientId(freshId);
+      if (resetFirst) {
+        setWins([]);
+        setTotalWins(0);
+        setStreakDays(0);
+        setPresets([]);
+      }
 
-    fetch("/api/auth/session", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { oauthConfigured?: boolean; user?: AuthUser | null } | null) => {
-        setOauthConfigured(Boolean(data?.oauthConfigured));
-        setAuthUser(data?.user ?? null);
-      })
-      .catch(() => {
-        // Stay cleanly anonymous if session check fails
+      void loadWinsWithSync(freshId, { signal: controller.signal }).then((state) => {
+        if (gen !== syncGen || controller.signal.aborted) return;
+        setWins(state.wins);
+        setTotalWins(state.totalWins);
+        setStreakDays(state.streakDays);
+        setSyncMode(state.syncMode);
       });
+
+      void loadPresetsWithSync({ signal: controller.signal }).then((state) => {
+        if (gen !== syncGen || controller.signal.aborted) return;
+        setPresets(state.presets);
+        setPresetsSyncMode(state.syncMode);
+      });
+
+      fetch("/api/auth/session", { cache: "no-store", signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { oauthConfigured?: boolean; user?: AuthUser | null } | null) => {
+          if (gen !== syncGen || controller.signal.aborted) return;
+          setOauthConfigured(Boolean(data?.oauthConfigured));
+          setAuthUser(data?.user ?? null);
+        })
+        .catch(() => {
+          // Stay cleanly anonymous if session check fails or aborts
+        });
+    }
+
+    setTodayKey(getIstDayKey());
+    startAccountSync(false);
 
     fetch("/api/status")
       .then((res) => (res.ok ? res.json() : null))
@@ -123,31 +145,7 @@ export function BolKeKaroApp() {
       });
 
     function onAuthChanged() {
-      const freshId = getOrCreateClientId();
-      setClientId(freshId);
-      setWins([]);
-      setTotalWins(0);
-      setStreakDays(0);
-      setPresets([]);
-      void loadWinsWithSync(freshId).then((state) => {
-        setWins(state.wins);
-        setTotalWins(state.totalWins);
-        setStreakDays(state.streakDays);
-        setSyncMode(state.syncMode);
-      });
-      void loadPresetsWithSync().then((state) => {
-        setPresets(state.presets);
-        setPresetsSyncMode(state.syncMode);
-      });
-      fetch("/api/auth/session", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { oauthConfigured?: boolean; user?: AuthUser | null } | null) => {
-          setOauthConfigured(Boolean(data?.oauthConfigured));
-          setAuthUser(data?.user ?? null);
-        })
-        .catch(() => {
-          // Stay cleanly anonymous if session check fails
-        });
+      startAccountSync(true);
     }
 
     function onVisibilityChange() {
@@ -158,6 +156,8 @@ export function BolKeKaroApp() {
     window.addEventListener("bolkekaro:auth-changed", onAuthChanged);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      syncGen += 1;
+      if (activeController) activeController.abort();
       window.removeEventListener("bolkekaro:auth-changed", onAuthChanged);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
