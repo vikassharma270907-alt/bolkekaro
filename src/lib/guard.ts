@@ -248,18 +248,20 @@ export function mapUpstreamStatus(status: number): SarvamHttpError {
   return new SarvamHttpError(502, `Sarvam API returned an unexpected status (${status}).`);
 }
 
+const ERROR_HEADERS = { "Cache-Control": "no-store" } as const;
+
 export function toErrorResponse(err: unknown): NextResponse {
   if (err instanceof SarvamHttpError) {
-    return NextResponse.json({ error: err.safeMessage }, { status: err.status });
+    return NextResponse.json({ error: err.safeMessage }, { status: err.status, headers: ERROR_HEADERS });
   }
   if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
     return NextResponse.json(
-      { error: "Sarvam API timed out after 15s. Try again or use Demo Sample mode." },
-      { status: 504 }
+      { error: "Sarvam API timed out. Try again or use Demo Sample mode." },
+      { status: 504, headers: ERROR_HEADERS }
     );
   }
   return NextResponse.json(
     { error: "Request failed before completing. Try again or switch to Demo Sample mode." },
-    { status: 500 }
+    { status: 500, headers: ERROR_HEADERS }
   );
 }
