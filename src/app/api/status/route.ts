@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasGoogleOAuth } from "@/lib/auth";
 import { hasDatabase } from "@/lib/db";
 import { hasServerKey } from "@/lib/guard";
 import { MODELS } from "@/lib/sarvam";
@@ -10,6 +11,7 @@ export async function GET() {
     {
       liveConfigured: hasServerKey(),
       databaseConfigured: hasDatabase(),
+      oauthConfigured: hasGoogleOAuth(),
       models: MODELS,
     },
     { headers: { "Cache-Control": "no-store" } }

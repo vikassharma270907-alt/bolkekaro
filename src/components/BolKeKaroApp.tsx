@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionCard, type CompleteWinOutcome } from "@/components/ActionCard";
 import { ExcuseInput } from "@/components/ExcuseInput";
+import { JudgeTourModal } from "@/components/JudgeTourModal";
 import { KeyModal } from "@/components/KeyModal";
 import { PipelineTrace } from "@/components/PipelineTrace";
 import { StreakHistoryDrawer } from "@/components/StreakHistoryDrawer";
 import { DEMO_SAMPLES } from "@/lib/fixtures";
+import { deletePresetWithSync, loadPresetsWithSync, savePresetWithSync } from "@/lib/presets";
 import {
   getOrCreateClientId,
   loadWinsWithSync,
@@ -14,7 +17,7 @@ import {
   type SyncMode,
 } from "@/lib/storage";
 import { getIstDayKey } from "@/lib/streak";
-import type { ActionPayload, SupportedLangCode, WinRecord } from "@/lib/types";
+import type { ActionPayload, AuthUser, PresetRecord, SupportedLangCode, WinRecord } from "@/lib/types";
 
 type Screen = "capture" | "pipeline" | "action";
 
@@ -52,16 +55,23 @@ export function BolKeKaroApp() {
   const [todayKey, setTodayKey] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
 
+  const [presets, setPresets] = useState<PresetRecord[]>([]);
+  const [presetsSyncMode, setPresetsSyncMode] = useState<SyncMode>("local");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState(false);
+
   const [isServerKeyConfigured, setIsServerKeyConfigured] = useState(false);
   const [isDbConfigured, setIsDbConfigured] = useState(false);
   const [byoKey, setByoKey] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   const keyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const tourTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const id = getOrCreateClientId();
@@ -75,12 +85,36 @@ export function BolKeKaroApp() {
       setSyncMode(state.syncMode);
     });
 
+    void loadPresetsWithSync().then((state) => {
+      setPresets(state.presets);
+      setPresetsSyncMode(state.syncMode);
+    });
+
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { oauthConfigured?: boolean; user?: AuthUser | null } | null) => {
+        setOauthConfigured(Boolean(data?.oauthConfigured));
+        setAuthUser(data?.user ?? null);
+      })
+      .catch(() => {
+        // Stay cleanly anonymous if session check fails
+      });
+
     fetch("/api/status")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { liveConfigured?: boolean; databaseConfigured?: boolean } | null) => {
-        if (data?.liveConfigured) setIsServerKeyConfigured(true);
-        if (data?.databaseConfigured) setIsDbConfigured(true);
-      })
+      .then(
+        (
+          data: {
+            liveConfigured?: boolean;
+            databaseConfigured?: boolean;
+            oauthConfigured?: boolean;
+          } | null
+        ) => {
+          if (data?.liveConfigured) setIsServerKeyConfigured(true);
+          if (data?.databaseConfigured) setIsDbConfigured(true);
+          if (data?.oauthConfigured) setOauthConfigured(true);
+        }
+      )
       .catch(() => {
         // Stay honestly in sample mode if status check fails
       });
@@ -175,6 +209,27 @@ export function BolKeKaroApp() {
     window.setTimeout(() => keyTriggerRef.current?.focus(), 0);
   }
 
+  async function handleSavePreset(input: {
+    title: string;
+    excuseText: string;
+    draftNote?: string;
+  }) {
+    const next = await savePresetWithSync(input);
+    setPresets(next.presets);
+    setPresetsSyncMode(next.syncMode);
+  }
+
+  async function handleDeletePreset(presetId: string) {
+    const next = await deletePresetWithSync(presetId);
+    setPresets(next.presets);
+    setPresetsSyncMode(next.syncMode);
+  }
+
+  const handleCloseTour = useCallback(() => {
+    setTourOpen(false);
+    window.setTimeout(() => tourTriggerRef.current?.focus(), 0);
+  }, []);
+
   const handleCloseHistory = useCallback(() => {
     setHistoryOpen(false);
     window.setTimeout(() => historyTriggerRef.current?.focus(), 0);
@@ -214,6 +269,15 @@ export function BolKeKaroApp() {
             {isLiveMode ? "Live API ready" : "Demo Sample mode"}
           </span>
           <button
+            ref={tourTriggerRef}
+            type="button"
+            className="btn-ghost"
+            onClick={() => setTourOpen(true)}
+            aria-haspopup="dialog"
+          >
+            Judge Tour
+          </button>
+          <button
             ref={keyTriggerRef}
             type="button"
             className="btn-ghost"
@@ -222,6 +286,9 @@ export function BolKeKaroApp() {
           >
             Judge BYO Key
           </button>
+          <Link href="/login" className="btn-ghost topbar-login-link">
+            {authUser ? authUser.name.split(" ")[0] : "Sign in"}
+          </Link>
         </div>
       </header>
 
@@ -280,6 +347,10 @@ export function BolKeKaroApp() {
             byoKey={byoKey}
             loading={loading}
             errorMessage={errorMessage}
+            presets={presets}
+            presetsSyncMode={presetsSyncMode}
+            onSavePreset={handleSavePreset}
+            onDeletePreset={handleDeletePreset}
             onSelectSample={(id) => {
               setSelectedSampleId(id);
               setCustomText("");
@@ -310,6 +381,7 @@ export function BolKeKaroApp() {
             syncMode={syncMode}
             isCompleted={isActiveCardCompleted}
             savingWin={savingWin}
+            overlayOpen={modalOpen || historyOpen || tourOpen}
             onCompleteWin={handleCompleteWin}
             onOpenKeyModal={() => setModalOpen(true)}
             onAnotherNote={() => setScreen("capture")}
@@ -347,6 +419,24 @@ export function BolKeKaroApp() {
         streakDays={streakDays}
         syncMode={syncMode}
         onClose={handleCloseHistory}
+      />
+
+      <JudgeTourModal
+        open={tourOpen}
+        isLiveAvailable={isLiveMode}
+        isDbConfigured={isDbConfigured}
+        oauthConfigured={oauthConfigured}
+        onSelectSampleAndClose={() => {
+          setTourOpen(false);
+          setSelectedSampleId(DEMO_SAMPLES[0].id);
+          setCustomText("");
+          setActivePayload(DEMO_SAMPLES[0]);
+          setUnlocked(true);
+          setScreen("action");
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }}
+        onOpenKeyModal={() => setModalOpen(true)}
+        onClose={handleCloseTour}
       />
     </div>
   );

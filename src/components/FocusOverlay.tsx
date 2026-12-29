@@ -6,6 +6,7 @@ interface FocusOverlayProps {
   open: boolean;
   microStep: string;
   why: string;
+  timerDuration?: number;
   timerSeconds: number;
   timerRunning: boolean;
   isCompleted: boolean;
@@ -62,6 +63,7 @@ export function FocusOverlay({
   open,
   microStep,
   why,
+  timerDuration = 120,
   timerSeconds,
   timerRunning,
   isCompleted,
@@ -92,11 +94,19 @@ export function FocusOverlay({
 
   if (!open) return null;
 
-  const progress = Math.max(0, Math.min(1, timerSeconds / 120));
+  const safeDuration = Math.max(1, timerDuration);
+  const progress = Math.max(0, Math.min(1, timerSeconds / safeDuration));
   const dashOffset = FOCUS_CIRCUMFERENCE * (1 - progress);
   const ringColor = timerSeconds === 0 ? "var(--green)" : "var(--accent)";
+  const durLabel = safeDuration === 30 ? "30 sec" : "2 min";
   const statusLabel =
-    timerSeconds === 0 ? "2 min complete" : timerRunning ? "Stay with it" : timerSeconds < 120 ? "Paused" : "Ready";
+    timerSeconds === 0
+      ? `${durLabel} complete`
+      : timerRunning
+        ? "Stay with it"
+        : timerSeconds < safeDuration
+          ? "Paused"
+          : "Ready";
 
   return (
     <div
@@ -110,7 +120,7 @@ export function FocusOverlay({
     >
       <div className="focus-overlay-card">
         <div className="focus-overlay-top">
-          <span className="pill-green">Focus Mode · 2 minutes</span>
+          <span className="pill-green">Focus Mode · {durLabel}</span>
           <button
             ref={closeBtnRef}
             type="button"
@@ -164,8 +174,8 @@ export function FocusOverlay({
             {timerRunning
               ? "Pause"
               : timerSeconds === 0
-                ? "Restart 2 min"
-                : timerSeconds < 120
+                ? `Restart ${durLabel}`
+                : timerSeconds < safeDuration
                   ? "Resume"
                   : "Start timer"}
           </button>

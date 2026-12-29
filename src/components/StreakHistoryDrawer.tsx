@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { MomentumInsights } from "@/components/MomentumInsights";
 import type { SyncMode } from "@/lib/storage";
 import type { WinRecord } from "@/lib/types";
 
@@ -117,6 +118,8 @@ export function StreakHistoryDrawer({
             </span>
           </div>
         </div>
+
+        <MomentumInsights wins={wins} />
 
         {wins.length === 0 ? (
           <div className="history-empty">

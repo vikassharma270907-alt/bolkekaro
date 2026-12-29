@@ -130,3 +130,25 @@ export interface WinRecord {
   dayKey: string;
   completedAt: string;
 }
+
+export interface PresetRecord {
+  id: string;
+  title: string;
+  excuseText: string;
+  draftNote?: string;
+  createdAt: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  picture?: string | null;
+}
+
+export interface ShrinkResponse {
+  source: "live" | "sample" | "cache";
+  smallerStep: string;
+  why: string;
+  seconds: number;
+}

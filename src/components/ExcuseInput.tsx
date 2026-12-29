@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DEMO_SAMPLES } from "@/lib/fixtures";
+import type { SyncMode } from "@/lib/storage";
 import type {
   DictateResponse,
   DocParseResponse,
+  PresetRecord,
   SimilarResponse,
   TranscribeResponse,
 } from "@/lib/types";
@@ -16,6 +18,10 @@ interface ExcuseInputProps {
   byoKey: string;
   loading: boolean;
   errorMessage: string;
+  presets: PresetRecord[];
+  presetsSyncMode: SyncMode;
+  onSavePreset: (input: { title: string; excuseText: string; draftNote?: string }) => Promise<void>;
+  onDeletePreset: (id: string) => Promise<void>;
   onSelectSample: (id: string) => void;
   onChangeCustomText: (value: string) => void;
   onSubmit: (detectedLang?: string) => void;
@@ -97,10 +103,19 @@ export function ExcuseInput({
   byoKey,
   loading,
   errorMessage,
+  presets,
+  presetsSyncMode,
+  onSavePreset,
+  onDeletePreset,
   onSelectSample,
   onChangeCustomText,
   onSubmit,
 }: ExcuseInputProps) {
+  const [presetFormOpen, setPresetFormOpen] = useState(false);
+  const [presetTitle, setPresetTitle] = useState("");
+  const [presetDraftNote, setPresetDraftNote] = useState("");
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetStatus, setPresetStatus] = useState("");
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [voiceMode, setVoiceMode] = useState<"stt" | "dictate">("stt");
@@ -625,13 +640,136 @@ export function ExcuseInput({
             {errorMessage}
           </p>
         ) : null}
+
+        <div className="presets-section">
+          <div className="presets-head">
+            <span className="presets-title">
+              <strong>My saved presets</strong>{" "}
+              <span className="similar-badge">
+                {presets.length}/30 ·{" "}
+                {presetsSyncMode === "postgres" ? "Synced" : "Saved locally"}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="btn-ghost preset-toggle-btn"
+              onClick={() => {
+                setPresetFormOpen((prev) => !prev);
+                setPresetStatus("");
+              }}
+            >
+              {presetFormOpen ? "Cancel" : "+ Save preset"}
+            </button>
+          </div>
+
+          {presetFormOpen ? (
+            <div className="preset-form">
+              <div className="hub-grid-2">
+                <div>
+                  <label htmlFor="presetTitleInput" className="input-label">
+                    Preset title
+                  </label>
+                  <input
+                    id="presetTitleInput"
+                    className="hub-input"
+                    maxLength={60}
+                    value={presetTitle}
+                    onChange={(e) => setPresetTitle(e.target.value)}
+                    placeholder="e.g. Lab report dread"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="presetDraftInput" className="input-label">
+                    Saved draft note (optional)
+                  </label>
+                  <input
+                    id="presetDraftInput"
+                    className="hub-input"
+                    maxLength={240}
+                    value={presetDraftNote}
+                    onChange={(e) => setPresetDraftNote(e.target.value)}
+                    placeholder="Short reminder or partner ping"
+                  />
+                </div>
+              </div>
+              <div className="hub-actions">
+                <button
+                  type="button"
+                  className="btn-tonal"
+                  disabled={savingPreset}
+                  onClick={() => {
+                    const activeSample = DEMO_SAMPLES.find((s) => s.id === selectedSampleId);
+                    const text = customText.trim() || activeSample?.input || "";
+                    const title = presetTitle.trim();
+                    if (!title || !text) {
+                      setPresetStatus("Enter a preset title and pick or type an excuse first.");
+                      return;
+                    }
+                    setSavingPreset(true);
+                    void onSavePreset({
+                      title,
+                      excuseText: text,
+                      draftNote: presetDraftNote.trim() || undefined,
+                    })
+                      .then(() => {
+                        setPresetTitle("");
+                        setPresetDraftNote("");
+                        setPresetFormOpen(false);
+                        setPresetStatus("Preset saved.");
+                      })
+                      .finally(() => setSavingPreset(false));
+                  }}
+                >
+                  {savingPreset ? "Saving..." : "Save current excuse"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {presetStatus ? (
+            <p className="micro-note" role="status" aria-live="polite">
+              {presetStatus}
+            </p>
+          ) : null}
+
+          {presets.length > 0 ? (
+            <div className="preset-list" role="list" aria-label="Saved excuse presets">
+              {presets.map((p) => (
+                <div key={p.id} className="preset-chip" role="listitem">
+                  <button
+                    type="button"
+                    className="preset-chip-use"
+                    title={p.draftNote ? `${p.excuseText} — Note: ${p.draftNote}` : p.excuseText}
+                    onClick={() => {
+                      onChangeCustomText(p.excuseText);
+                      setSimilarResult(null);
+                      setDetectedLang(undefined);
+                      setMicStatus(`Loaded preset "${p.title}".`);
+                    }}
+                  >
+                    <strong>{p.title}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-del"
+                    aria-label={`Delete preset ${p.title}`}
+                    onClick={() => void onDeletePreset(p.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <p className="footnote">
-        8 Sarvam APIs: <code>saaras:v4</code>, <code>dictate-v1</code>, <code>sarvam-prism</code>,{" "}
-        <code>sarvam-105b-conversations</code>, <code>embeddinggemma-2</code>,{" "}
-        <code>sarvam-vision-v1</code>, <code>bulbul:v4-flash</code>, and <code>mayura:v1</code>.
-        Keys stay strictly server-side.
+        11 Sarvam AI products: <code>saaras:v4</code>, <code>dictate-v1</code>,{" "}
+        <code>sarvam-prism</code>, <code>sarvam-105b-conversations</code>,{" "}
+        <code>embeddinggemma-2</code>, <code>sarvam-vision-v1</code>, <code>bulbul:v4-flash</code>,{" "}
+        <code>mayura:v1</code>, Content Studio, Voice Agents, and Cowork (Managed Agents). Keys stay
+        strictly server-side.
       </p>
     </section>
   );

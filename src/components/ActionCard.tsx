@@ -18,6 +18,7 @@ import type {
   ActionPayload,
   LocalizedAction,
   SarvamTranslateCode,
+  ShrinkResponse,
   SpeakResponse,
   SupportedLangCode,
   TranslateResponse,
@@ -39,6 +40,7 @@ interface ActionCardProps {
   syncMode: SyncMode;
   isCompleted: boolean;
   savingWin: boolean;
+  overlayOpen?: boolean;
   onCompleteWin: (details: {
     microStep: string;
     languageCode: SupportedLangCode;
@@ -124,6 +126,7 @@ export function ActionCard({
   syncMode,
   isCompleted,
   savingWin,
+  overlayOpen = false,
   onCompleteWin,
   onOpenKeyModal,
   onAnotherNote,
@@ -135,10 +138,16 @@ export function ActionCard({
   const [translating, setTranslating] = useState(false);
   const [translateNote, setTranslateNote] = useState("");
 
+  const [timerDuration, setTimerDuration] = useState(120);
   const [timerSeconds, setTimerSeconds] = useState(120);
   const [timerRunning, setTimerRunning] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [doneFeedback, setDoneFeedback] = useState("");
+  const [shrunkStep, setShrunkStep] = useState<string | null>(null);
+  const [shrunkWhy, setShrunkWhy] = useState<string | null>(null);
+  const [shrinkCount, setShrinkCount] = useState(0);
+  const [shrinking, setShrinking] = useState(false);
+  const [shrinkNote, setShrinkNote] = useState("");
   const [copied, setCopied] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const [cardStatus, setCardStatus] = useState("");
@@ -149,19 +158,26 @@ export function ActionCard({
   const [nudgeNote, setNudgeNote] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const focusTriggerRef = useRef<HTMLButtonElement | null>(null);
   const waveTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const chimePlayedRef = useRef(false);
   const translateAbortRef = useRef<AbortController | null>(null);
   const speakAbortRef = useRef<AbortController | null>(null);
+  const shrinkAbortRef = useRef<AbortController | null>(null);
   const translateSeqRef = useRef(0);
   const speakSeqRef = useRef(0);
+  const shrinkSeqRef = useRef(0);
+  const timerDurationRef = useRef(120);
+  timerDurationRef.current = timerDuration;
 
   useEffect(() => {
     translateAbortRef.current?.abort();
     speakAbortRef.current?.abort();
+    shrinkAbortRef.current?.abort();
     translateSeqRef.current += 1;
     speakSeqRef.current += 1;
+    shrinkSeqRef.current += 1;
 
     if (waveTimerRef.current !== null) {
       window.clearTimeout(waveTimerRef.current);
@@ -181,10 +197,16 @@ export function ActionCard({
     setTranslating(false);
     setTranslateNote("");
     setSpeaking(false);
+    setTimerDuration(120);
     setTimerSeconds(120);
     setTimerRunning(false);
     setFocusOpen(false);
     setDoneFeedback("");
+    setShrunkStep(null);
+    setShrunkWhy(null);
+    setShrinkCount(0);
+    setShrinking(false);
+    setShrinkNote("");
     setCopied(false);
     setCopyStatus("");
     setCardStatus("");
@@ -208,7 +230,11 @@ export function ActionCard({
     if (chimePlayedRef.current) return;
     chimePlayedRef.current = true;
     setTimerRunning(false);
-    setDoneFeedback("2 minutes up! Ready to mark done?");
+    setDoneFeedback(
+      timerDurationRef.current === 30
+        ? "30 seconds up! Ready to mark done?"
+        : "2 minutes up! Ready to mark done?"
+    );
     playCompletionChime();
   }, [timerSeconds]);
 
@@ -216,6 +242,7 @@ export function ActionCard({
     return () => {
       translateAbortRef.current?.abort();
       speakAbortRef.current?.abort();
+      shrinkAbortRef.current?.abort();
       if (waveTimerRef.current !== null) window.clearTimeout(waveTimerRef.current);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (audioRef.current) {
@@ -227,12 +254,22 @@ export function ActionCard({
 
   const current: LocalizedAction =
     extraTranslations[lang] || payload.translations[lang] || payload.translations["en-HI"];
+  const displayedStep = shrunkStep ?? current.step;
+  const displayedWhy = shrunkWhy ?? current.why;
 
   async function handleSelectLanguage(target: SupportedLangCode) {
     setTranslateNote("");
 
     if (extraTranslations[target] || payload.translations[target] || target === "en-HI") {
       setLang(target);
+      shrinkAbortRef.current?.abort();
+      shrinkSeqRef.current += 1;
+      setShrunkStep(null);
+      setShrunkWhy(null);
+      setShrinkNote("");
+      setTimerDuration(120);
+      setTimerSeconds(120);
+      setTimerRunning(false);
       return;
     }
 
@@ -284,6 +321,14 @@ export function ActionCard({
           nudge: data.translatedNudge || base.nudge,
         },
       }));
+      shrinkAbortRef.current?.abort();
+      shrinkSeqRef.current += 1;
+      setShrunkStep(null);
+      setShrunkWhy(null);
+      setShrinkNote("");
+      setTimerDuration(120);
+      setTimerSeconds(120);
+      setTimerRunning(false);
       setTranslateNote(
         data.source === "cache"
           ? "Translated via mayura:v1 (cached, 0 credits)."
@@ -402,22 +447,82 @@ export function ActionCard({
     if (timerRunning) {
       setTimerRunning(false);
     } else {
-      if (timerSeconds <= 0) setTimerSeconds(120);
+      if (timerSeconds <= 0) setTimerSeconds(timerDuration);
       setTimerRunning(true);
     }
   }
 
   function handleResetTimer() {
     setTimerRunning(false);
-    setTimerSeconds(120);
+    setTimerSeconds(timerDuration);
     setDoneFeedback("");
+  }
+
+  function handleCloseFocusOverlay() {
+    setFocusOpen(false);
+    window.setTimeout(() => focusTriggerRef.current?.focus(), 0);
+  }
+
+  async function handleShrinkStep() {
+    shrinkAbortRef.current?.abort();
+    const controller = new AbortController();
+    shrinkAbortRef.current = controller;
+    const seq = ++shrinkSeqRef.current;
+
+    const nextAttempt = shrinkCount + 1;
+    setShrinking(true);
+    setShrinkNote("Cutting this into a 30-second start...");
+    try {
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+        ...(byoKey ? { "x-sarvam-key": byoKey } : {}),
+      };
+      const res = await fetch("/api/shrink", {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({
+          currentStep: displayedStep,
+          excuseTitle: payload.title,
+          attempt: nextAttempt,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Partial<ShrinkResponse> & {
+        error?: string;
+      };
+      if (seq !== shrinkSeqRef.current || controller.signal.aborted) return;
+      if (!res.ok || !data.smallerStep) {
+        setShrinkNote(data.error || "Could not shrink further right now.");
+        return;
+      }
+      setShrunkStep(data.smallerStep);
+      setShrunkWhy(data.why || "Cut down to a 30-second entry move.");
+      setShrinkCount(nextAttempt);
+      setTimerDuration(30);
+      setTimerSeconds(30);
+      setTimerRunning(false);
+      chimePlayedRef.current = false;
+      setShrinkNote(
+        data.source === "live"
+          ? "Shrunk via sarvam-105b-conversations (30s timer ready)."
+          : data.source === "cache"
+            ? "Shrunk via sarvam-105b-conversations (cached, 0 credits)."
+            : "Shrunk offline to a 30-second step (0 credits)."
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (seq !== shrinkSeqRef.current) return;
+      setShrinkNote("Network error shrinking step. Try again.");
+    } finally {
+      if (seq === shrinkSeqRef.current) setShrinking(false);
+    }
   }
 
   async function handleTriggerComplete() {
     if (isCompleted || savingWin) return;
     setTimerRunning(false);
     setDoneFeedback("Saving win...");
-    const outcome = await onCompleteWin({ microStep: current.step, languageCode: lang });
+    const outcome = await onCompleteWin({ microStep: displayedStep, languageCode: lang });
     if (!outcome) {
       setDoneFeedback("");
       return;
@@ -435,6 +540,54 @@ export function ActionCard({
     );
   }
 
+  const shortcutHandlersRef = useRef({
+    toggleTimer: handleToggleTimer,
+    openFocus: () => setFocusOpen(true),
+    markDone: () => void handleTriggerComplete(),
+    blocked: overlayOpen || focusOpen,
+  });
+  shortcutHandlersRef.current = {
+    toggleTimer: handleToggleTimer,
+    openFocus: () => setFocusOpen(true),
+    markDone: () => void handleTriggerComplete(),
+    blocked: overlayOpen || focusOpen,
+  };
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (
+        shortcutHandlersRef.current.blocked ||
+        e.repeat ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest?.(
+          "input, textarea, select, button, a, [role='button'], [contenteditable='true']"
+        )
+      ) {
+        return;
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        shortcutHandlersRef.current.toggleTimer();
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        shortcutHandlersRef.current.openFocus();
+      } else if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        shortcutHandlersRef.current.markDone();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   async function handleExportWinCard(mode: "download" | "copy") {
     setCardBusy(true);
     setCardStatus("");
@@ -443,7 +596,7 @@ export function ActionCard({
       const makeBlob = () =>
         renderWinCardBlob({
           excuseTitle: payload.title,
-          microStep: current.step,
+          microStep: displayedStep,
           languageLabel: langLabel,
           streakDays: Math.max(1, streakDays),
           totalWins: Math.max(1, totalWins),
@@ -480,11 +633,11 @@ export function ActionCard({
   const badgeClass = payload.source === "sample" ? "sample-tag" : "live-tag";
   const waHref = `https://wa.me/?text=${encodeURIComponent(current.draft)}`;
 
-  const progress = Math.max(0, Math.min(1, timerSeconds / 120));
+  const progress = Math.max(0, Math.min(1, timerSeconds / Math.max(1, timerDuration)));
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
   const ringColor = timerSeconds === 0 ? "var(--green)" : "var(--accent)";
   const timerSubLabel =
-    timerSeconds === 0 ? "Time up" : timerRunning ? "Focusing" : timerSeconds < 120 ? "Paused" : "Ready";
+    timerSeconds === 0 ? "Time up" : timerRunning ? "Focusing" : timerSeconds < timerDuration ? "Paused" : "Ready";
 
   return (
     <section aria-labelledby="actionHeading">
@@ -543,11 +696,13 @@ export function ActionCard({
       <div className="action-grid">
         <article className="card focus-card">
           <div className="card-head">
-            <span className="pill-green">{payload.routeBadge}</span>
-            <span className="time-est">Under 2 min</span>
+            <span className="pill-green">
+              {shrunkStep ? "Shrunk · 30s start" : payload.routeBadge}
+            </span>
+            <span className="time-est">{timerDuration === 30 ? "Under 30 sec" : "Under 2 min"}</span>
           </div>
-          <h2 className="micro-step-title">{current.step}</h2>
-          <p className="micro-step-why">{current.why}</p>
+          <h2 className="micro-step-title">{displayedStep}</h2>
+          <p className="micro-step-why">{displayedWhy}</p>
 
           <div className="timer-box">
             <div className="timer-ring-wrap">
@@ -610,10 +765,15 @@ export function ActionCard({
                 {timerRunning
                   ? "Pause timer"
                   : timerSeconds === 0
-                    ? "Restart 2-min timer"
-                    : "Start 2-min timer"}
+                    ? timerDuration === 30
+                      ? "Restart 30s timer"
+                      : "Restart 2-min timer"
+                    : timerDuration === 30
+                      ? "Start 30s timer"
+                      : "Start 2-min timer"}
               </button>
               <button
+                ref={focusTriggerRef}
                 type="button"
                 className="btn-tonal"
                 onClick={() => setFocusOpen(true)}
@@ -629,6 +789,31 @@ export function ActionCard({
               </button>
             </div>
           </div>
+
+          <div className={`checkin-row${timerSeconds === 0 && !isCompleted ? " urgent" : ""}`}>
+            <span className="checkin-label">
+              {timerSeconds === 0 && !isCompleted
+                ? "Did you start? Still stuck?"
+                : "Still feeling stuck starting?"}
+            </span>
+            <button
+              type="button"
+              className="btn-ghost checkin-btn"
+              disabled={shrinking || shrinkCount >= 3}
+              onClick={() => void handleShrinkStep()}
+            >
+              {shrinking ? "Shrinking..." : shrinkCount >= 3 ? "As tiny as it gets" : "Cut it in half (30s)"}
+            </button>
+            {shrinkNote ? (
+              <span className="micro-note checkin-note" role="status" aria-live="polite">
+                {shrinkNote}
+              </span>
+            ) : null}
+          </div>
+
+          <p className="shortcut-hint" aria-hidden="true">
+            Shortcuts: <kbd>Space</kbd> timer · <kbd>F</kbd> focus · <kbd>D</kbd> mark done
+          </p>
 
           <div className="done-row">
             <button
@@ -768,15 +953,16 @@ export function ActionCard({
 
       <FocusOverlay
         open={focusOpen}
-        microStep={current.step}
-        why={current.why}
+        microStep={displayedStep}
+        why={displayedWhy}
+        timerDuration={timerDuration}
         timerSeconds={timerSeconds}
         timerRunning={timerRunning}
         isCompleted={isCompleted}
         onToggleTimer={handleToggleTimer}
         onResetTimer={handleResetTimer}
         onMarkDone={() => void handleTriggerComplete()}
-        onClose={() => setFocusOpen(false)}
+        onClose={handleCloseFocusOverlay}
       />
     </section>
   );

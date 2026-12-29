@@ -142,10 +142,14 @@ export function checkSameOrigin(req: NextRequest): void {
     return;
   }
 
+  const trustForwarded =
+    process.env.VERCEL === "1" ||
+    Boolean(process.env.VERCEL_ENV) ||
+    process.env.TRUST_X_FORWARDED_HOST === "1";
   const expectedHost = (
-    req.headers.get("x-forwarded-host")?.split(",")[0] ||
-    req.headers.get("host") ||
-    ""
+    trustForwarded
+      ? req.headers.get("x-forwarded-host")?.split(",")[0] || req.headers.get("host") || ""
+      : req.headers.get("host") || ""
   )
     .trim()
     .toLowerCase();

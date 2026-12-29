@@ -72,14 +72,25 @@ flowchart LR
 2. **In-browser session override:** Click **Judge BYO Key** in the top bar and paste your key. It is stored strictly in **React memory only**, sent over HTTPS via `x-sarvam-key`, never written to `localStorage`, cookies, or logs, and cleared on refresh.
 3. **Zero-credit preview:** Leave `SARVAM_API_KEY` empty to test the full 3-step UX with 3 curated Hinglish/Tanglish Demo Samples (`0` credits used).
 
-## Database & Render Deployment
+## Database, Google OAuth 2.0 & Render Deployment
 
-- **Optional Postgres (`DATABASE_URL`):** `GET/POST /api/wins` stores completed 2-minute wins scoped to a signed `HttpOnly` cookie (`bk_cid`), enforces a 4 KB JSON cap and 200-row cap per client, auto-creates the `wins` table and indexes on first request, and calculates daily IST streaks (`Asia/Kolkata`).
-- **Zero-crash offline fallback:** Leaving `DATABASE_URL` unset keeps Demo Sample mode, Vercel previews, and `next build` working with `localStorage` persistence and an honest status badge (`Saved locally` vs `Synced to Postgres`).
+- **Optional Postgres (`DATABASE_URL`):** Auto-creates `wins`, `users`, `sessions` (SHA-256 hashed tokens), and `presets` tables inside a serialized `pg_advisory_xact_lock` transaction. Enforces 4 KB JSON caps, 200-win / 30-preset per-owner caps, strict TLS verification by default, and 5s timeouts.
+- **Zero-crash offline fallback:** Leaving `DATABASE_URL` unset keeps Demo Sample mode, Vercel previews, and `next build` working with `localStorage` persistence and honest status badges (`Saved locally` vs `Synced to Postgres`).
+- **Google OAuth 2.0 + PKCE (`/login`):** Standard Authorization Code + `S256` PKCE flow via `/api/auth/google` and `/api/auth/google/callback` using Node's `node:crypto` (zero extra auth dependencies). Verifies `state` with `timingSafeEqual`, checks `email_verified`, stores hashed DB sessions (`HttpOnly; SameSite=Lax; Secure`), and migrates anonymous `bk_cid` wins/presets on sign-in.
+  - Create an OAuth 2.0 Web Client in [Google Cloud Console](https://console.cloud.google.com/apis/credentials) with these Authorized Redirect URIs:
+    - `https://bolkekaro.vercel.app/api/auth/google/callback`
+    - `https://bolkekaro.onrender.com/api/auth/google/callback`
+    - `http://localhost:3000/api/auth/google/callback`
+  - Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SESSION_SECRET`, and `APP_URL` on Render/Vercel. Without them, `/login` honestly shows setup instructions and lets users continue anonymously.
+- **New Features:**
+  - **Momentum Insights:** 14-day IST streak heatmap, total minutes started, top excuse patterns, and language breakdown inside the Momentum Log.
+  - **Shrink-It-Again Check-In:** `POST /api/shrink` cuts a stuck step into a 30-second micro-step (`sarvam-105b-conversations` or offline Hinglish fallback) with a 30s timer.
+  - **Custom Excuse Presets:** `GET/POST/DELETE /api/presets` saves up to 30 reusable excuses and draft notes (`Postgres` + `localStorage`).
+  - **Judge Tour & Shortcuts:** 1-click walkthrough of all 11 Sarvam products plus safe Step 3 keyboard shortcuts (`Space` timer, `F` focus, `D` mark done, `Esc` close).
 - **One-click Render Blueprint (`render.yaml`):**
-  - Web service `bolkekaro` (Node runtime, `plan: free`, `region: oregon`, `npm ci && npm run build`, binds `0.0.0.0:${PORT:-3000}`, health check `/api/status`).
+  - Web service `bolkekaro` (Node runtime, `plan: free`, `region: oregon`, `npm ci --include=dev && npm run build`, binds `0.0.0.0:${PORT:-3000}`, health check `/api/status`).
   - Managed Postgres `bolkekaro-db` (`plan: free`, `region: oregon`), automatically wired to `DATABASE_URL` via `fromDatabase` over Render's private network.
-  - Set `SARVAM_API_KEY` in the Render dashboard (optional; app works in Demo Sample mode without it).
+  - Set `SARVAM_API_KEY`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in the Render dashboard (`AUTH_SESSION_SECRET` auto-generates via Blueprint).
 
 ## Verification
 
