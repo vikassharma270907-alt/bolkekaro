@@ -3,13 +3,13 @@
 Speak your excuse in Hinglish or an Indian language, get one 2-minute micro-step plus a copy-ready draft.
 
 - **Track:** Stop Procrastinating (Sarvam Year-End Hackathon 2026)
-- **Live:** https://bolkekaro.vercel.app/ (Vercel) · https://bolkekaro.onrender.com/ (Render)
+- **Live:** https://bolkekaro.onrender.com/ (Render, primary) · Backup if Render fails to load: https://bolkekaro.vercel.app/ (Vercel)
 - **Demo video:** https://youtu.be/103sMzOc2kY
 - **GitHub:** https://github.com/vikassharma270907-alt/bolkekaro
 
 ## Try in 30 seconds
 
-1. Open the live demo at https://bolkekaro.vercel.app/.
+1. Open the live demo at https://bolkekaro.onrender.com/ (backup mirror if Render fails to load: https://bolkekaro.vercel.app/).
 2. Pick a **0-credit sample voice note** (`Exam prep block` is pre-selected; **Demo Sample** is a badge, not a button) and click **Break it down ->** — no API key needed.
 3. Or click **Judge BYO Key** in the top bar, paste your key, and click **Use for session** (React memory only — never stored in `localStorage` or cookies; clears on refresh).
 4. Speak or type one excuse (**Record voice (<=15s)**, toggle **Raw STT** / **Dictate ON** for **Dictate clean (<=15s)**, **Scan PDF/photo**, or **Match pattern**), then click **Break it down ->** -> **See my 2-minute step ->** (or **Skip to action ->**) to get your micro-step (**Start 2-min timer**, **Focus mode** with gentle completion chime, **Mark done** + downloadable PNG **Win Card**), ready draft (**Copy draft** or **Send on WhatsApp**), spoken nudge (**Play nudge** with a key, or **Preview** in Demo Sample mode), and the **Accountability Hub** drawer (**11/11 Sarvam products**).
