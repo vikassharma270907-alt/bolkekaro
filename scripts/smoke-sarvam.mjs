@@ -2,9 +2,11 @@
 /**
  * Sarvam AI API smoke test for BolKeKaro.
  *
- * Dry-run (default, 0 credits): validates exact endpoints, model IDs, and required fields.
+ * Dry-run (default, 0 credits): validates exact endpoints, model IDs, and required fields
+ *   across all 13 API contracts covering all 11 Sarvam products.
  * Live (--live): sends minimal single calls to Prism, 105B Conversations, Bulbul v4 Flash,
- *                and Mayura v1 using SARVAM_API_KEY from env. (STT checked via --audio=path.)
+ *   Token Factory Embeddings, and Mayura v1 using SARVAM_API_KEY from env.
+ *   (STT checked via --audio=path; Voice Agents, Dubbing, Voice Cloning, and Cowork are dry-run only.)
  */
 
 const BASE_URL = "https://api.sarvam.ai";
@@ -117,6 +119,7 @@ const CONTRACTS = [
     url: `${BASE_URL}/dubbing/jobs`,
     model: "dubbing",
     requiredFields: ["src_lang", "target_langs"],
+    note: "api-subscription-key; Odia is or-IN",
     sample: {
       src_lang: "en-IN",
       target_langs: ["hi-IN", "ta-IN", "te-IN"],
@@ -130,26 +133,51 @@ const CONTRACTS = [
   },
   {
     name: "Content Studio Voice Cloning",
-    url: `${BASE_URL}/voice-cloning`,
+    url: `${BASE_URL}/voices/create`,
     model: "voice-cloning",
-    requiredFields: ["file", "language_code", "speaker_name"],
-    sample: { language_code: "en-IN", speaker_name: "BolKeKaro smoke" },
+    requiredFields: ["file", "name", "language"],
+    note: "api-subscription-key; Odia is od-IN",
+    sample: { name: "BolKeKaro smoke", language: "en-IN", remove_background_noise: true },
   },
   {
     name: "Voice Agents Deployments",
     url: "https://apps.sarvam.ai/api/app-authoring/v1/orgs/{org_id}/workspaces/{workspace_id}/deployments",
     model: "voice-agents",
-    requiredFields: ["orgId", "workspaceId", "agentName", "instruction", "language"],
-    note: "Uses X-API-Key header (not api-subscription-key). Needs org_id + workspace_id from dashboard.",
-    sample: { orgId: "org_...", workspaceId: "ws_...", agentName: "BolKeKaro Agent", instruction: "Help user start a 2-minute task.", language: "hi-IN" },
+    requiredFields: ["name", "app_id", "app_version", "connection_configs"],
+    note: "X-API-Key header; CreateDeployment schema",
+    sample: {
+      name: "BolKeKaro Accountability",
+      app_id: "app_demo",
+      app_version: 1,
+      connection_configs: [{ connection_id: "conn_demo", agent_phone_number: "+919876543210" }],
+    },
   },
   {
     name: "Voice Agents Instant Outbound Call",
-    url: "https://apps.sarvam.ai/api/outbounds/v1/orgs/{org_id}/workspaces/{workspace_id}/calls",
+    url: "https://apps.sarvam.ai/api/outbounds/v1/orgs/{org_id}/workspaces/{workspace_id}/outbounds",
     model: "voice-agents",
-    requiredFields: ["orgId", "workspaceId", "appId", "phoneNumber"],
-    note: "Uses X-API-Key header. Places a real call — use only with a test number.",
-    sample: { orgId: "org_...", workspaceId: "ws_...", appId: "app_...", phoneNumber: "+91XXXXXXXXXX" },
+    requiredFields: ["app_config", "user_config"],
+    note: "X-API-Key header; OutboundRequest schema (returns attempt_id)",
+    sample: {
+      app_config: {
+        app_id: "app_demo",
+        app_version: 1,
+        connection_config: { connection_id: "conn_demo", agent_phone_number: "+919876543210" },
+        app_type: "agent",
+      },
+      user_config: { user_phone_number: "+919876543211" },
+    },
+  },
+  {
+    name: "Cowork / Managed Agents",
+    url: "https://chat.sarvamclaw.sarvam.ai/v2/agents",
+    model: "managed-agents",
+    requiredFields: ["name", "instructions"],
+    note: "Authorization: Bearer + X-Panja-Origin: managed_agents",
+    sample: {
+      name: "bolkekaro-coach",
+      instructions: "Turn one Hinglish excuse into one 2-minute physical first step.",
+    },
   },
 ];
 
@@ -159,7 +187,15 @@ function validateDryRun() {
 
   for (const c of CONTRACTS) {
     const missing = c.requiredFields.filter((f) => {
-      if (f === "file" && (c.name.includes("STT") || c.name.includes("Dictate") || c.name.includes("Document AI") || c.name.includes("Voice Cloning"))) return false;
+      if (
+        f === "file" &&
+        (c.name.includes("STT") ||
+          c.name.includes("Dictate") ||
+          c.name.includes("Document AI") ||
+          c.name.includes("Voice Cloning"))
+      ) {
+        return false;
+      }
       return !(f in c.sample);
     });
     if (missing.length > 0) {
@@ -201,13 +237,17 @@ async function runLive() {
   };
 
   for (const c of CONTRACTS) {
-    if (c.name.includes("Voice Agents")) {
-      console.log(`SKIP [live] ${c.name} (dry-run only; uses X-API-Key header + org/workspace IDs, may place real calls)`);
+    if (
+      c.name.includes("Voice Agents") ||
+      c.name.includes("Content Studio") ||
+      c.name.includes("Cowork")
+    ) {
+      console.log(`SKIP [live] ${c.name} (dry-run only to avoid persistent resource creation or real calls)`);
       continue;
     }
 
-    if (c.name.includes("STT") || c.name.includes("Dictate") || c.name.includes("Document AI") || c.name.includes("Voice Cloning")) {
-      if (c.name.includes("Voice Cloning") || c.name.includes("Dictate") || c.name.includes("Document AI")) {
+    if (c.name.includes("STT") || c.name.includes("Dictate") || c.name.includes("Document AI")) {
+      if (c.name.includes("Dictate") || c.name.includes("Document AI")) {
         console.log(`SKIP [live] ${c.name} (requires multipart file upload)`);
         continue;
       }
@@ -258,9 +298,6 @@ async function runLive() {
       );
     } else if (c.model === "mayura:v1") {
       console.log(`PASS [live] ${c.name}: HTTP 200 (translated=${String(json?.translated_text || "").slice(0, 60)})`);
-    } else if (c.model === "dubbing") {
-      const jobId = json?.data?.job_id ?? json?.job_id;
-      console.log(`PASS [live] ${c.name}: HTTP 200 (jobId=${jobId ?? "returned"})`);
     } else {
       const snippet = String(json?.choices?.[0]?.message?.content || "").replace(/\s+/g, " ").slice(0, 70);
       console.log(`PASS [live] ${c.name}: HTTP 200 (content="${snippet}")`);

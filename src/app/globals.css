@@ -1771,7 +1771,7 @@ textarea:focus {
     padding: 14px;
   }
 
-  textarea {
+  .capture-card textarea {
     display: block;
     min-height: 92px;
     line-height: 1.45;
@@ -1799,7 +1799,7 @@ textarea:focus {
   .btn-tool-chip {
     flex: 1 1 auto;
     justify-content: center;
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 6px;
     font-size: 0.71rem;
     gap: 4px;
