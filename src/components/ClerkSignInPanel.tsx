@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { SignIn, UserButton, useUser } from "@clerk/nextjs";
+import { usePathname } from "next/navigation";
+import { OrganizationSwitcher, SignIn, UserButton, useUser } from "@clerk/nextjs";
 
 export function ClerkSignInPanel() {
   const { isLoaded, isSignedIn, user } = useUser();
+  const pathname = usePathname();
+  const isSubRoute = Boolean(pathname && pathname !== "/login" && pathname !== "/login/");
 
   return (
     <main className="login-shell">
@@ -26,7 +29,7 @@ export function ClerkSignInPanel() {
             Your Sarvam API key is never stored in your account.
           </p>
 
-          {isLoaded && isSignedIn && user ? (
+          {isLoaded && isSignedIn && user && !isSubRoute ? (
             <div className="login-user-box">
               <div className="login-user-row">
                 <UserButton />
@@ -35,6 +38,17 @@ export function ClerkSignInPanel() {
                   <span>{user.primaryEmailAddress?.emailAddress || ""}</span>
                 </div>
                 <span className="badge-ok">Signed in</span>
+              </div>
+              <div className="login-org-row">
+                <OrganizationSwitcher
+                  hidePersonal={false}
+                  afterCreateOrganizationUrl="/"
+                  afterSelectOrganizationUrl="/"
+                  afterSelectPersonalUrl="/"
+                  afterLeaveOrganizationUrl="/"
+                  createOrganizationMode="modal"
+                  organizationProfileMode="modal"
+                />
               </div>
               <div className="login-actions">
                 <Link href="/" className="btn-primary login-link-btn">
@@ -45,11 +59,12 @@ export function ClerkSignInPanel() {
           ) : null}
         </div>
 
-        {isLoaded && !isSignedIn ? (
+        {isLoaded && (!isSignedIn || isSubRoute) ? (
           <div className="clerk-widget-mount">
             <SignIn
               routing="path"
               path="/login"
+              signUpUrl="/sign-up"
               fallbackRedirectUrl="/"
               signUpFallbackRedirectUrl="/"
             />

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionCard, type CompleteWinOutcome } from "@/components/ActionCard";
+import { useClerkEnabled } from "@/components/AppAuthProvider";
+import { AuthHeaderControls } from "@/components/AuthHeaderControls";
 import { ExcuseInput } from "@/components/ExcuseInput";
 import { JudgeTourModal } from "@/components/JudgeTourModal";
 import { KeyModal } from "@/components/KeyModal";
@@ -40,6 +42,7 @@ function StepCheckIcon() {
 }
 
 export function BolKeKaroApp() {
+  const clerkEnabled = useClerkEnabled();
   const [screen, setScreen] = useState<Screen>("capture");
   const [selectedSampleId, setSelectedSampleId] = useState<string>(DEMO_SAMPLES[0].id);
   const [customText, setCustomText] = useState("");
@@ -119,13 +122,45 @@ export function BolKeKaroApp() {
         // Stay honestly in sample mode if status check fails
       });
 
+    function onAuthChanged() {
+      const freshId = getOrCreateClientId();
+      setClientId(freshId);
+      setWins([]);
+      setTotalWins(0);
+      setStreakDays(0);
+      setPresets([]);
+      void loadWinsWithSync(freshId).then((state) => {
+        setWins(state.wins);
+        setTotalWins(state.totalWins);
+        setStreakDays(state.streakDays);
+        setSyncMode(state.syncMode);
+      });
+      void loadPresetsWithSync().then((state) => {
+        setPresets(state.presets);
+        setPresetsSyncMode(state.syncMode);
+      });
+      fetch("/api/auth/session", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { oauthConfigured?: boolean; user?: AuthUser | null } | null) => {
+          setOauthConfigured(Boolean(data?.oauthConfigured));
+          setAuthUser(data?.user ?? null);
+        })
+        .catch(() => {
+          // Stay cleanly anonymous if session check fails
+        });
+    }
+
     function onVisibilityChange() {
       if (document.visibilityState === "visible") {
         setTodayKey(getIstDayKey());
       }
     }
+    window.addEventListener("bolkekaro:auth-changed", onAuthChanged);
     document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("bolkekaro:auth-changed", onAuthChanged);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   const isLiveMode = isServerKeyConfigured || byoKey.length > 0;
@@ -286,9 +321,13 @@ export function BolKeKaroApp() {
           >
             Judge BYO Key
           </button>
-          <Link href="/login" className="btn-ghost topbar-login-link">
-            {authUser ? authUser.name.split(" ")[0] : "Sign in"}
-          </Link>
+          {clerkEnabled ? (
+            <AuthHeaderControls />
+          ) : (
+            <Link href="/login" className="btn-ghost topbar-login-link">
+              {authUser ? authUser.name.split(" ")[0] : "Sign in"}
+            </Link>
+          )}
         </div>
       </header>
 

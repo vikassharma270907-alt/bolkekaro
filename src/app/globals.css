@@ -1702,7 +1702,7 @@ textarea:focus {
     width: 100%;
     justify-content: space-between;
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .streak-pill {
@@ -2920,6 +2920,31 @@ textarea:focus {
 
 .clerk-anon-link {
   width: 100%;
+}
+
+.clerk-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.clerk-signup-btn {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.clerk-signup-btn:hover:not(:disabled) {
+  background: #f8dfd6;
+  border-color: var(--accent-hover);
+}
+
+.login-org-row {
+  display: flex;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 720px) {
