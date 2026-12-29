@@ -2899,6 +2899,29 @@ textarea:focus {
   border-top: 1px solid var(--border);
 }
 
+/* Clerk SignIn layout */
+.login-clerk-wrap {
+  width: 100%;
+  max-width: 500px;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+
+.login-clerk-header {
+  width: 100%;
+}
+
+.clerk-widget-mount {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.clerk-anon-link {
+  width: 100%;
+}
+
 @media (max-width: 720px) {
   .insights-cols {
     grid-template-columns: 1fr;

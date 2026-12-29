@@ -6,6 +6,7 @@ import {
   Noto_Sans_Tamil,
   Plus_Jakarta_Sans,
 } from "next/font/google";
+import { AppAuthProvider } from "@/components/AppAuthProvider";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -57,12 +58,19 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const clerkPk =
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() &&
+    process.env.CLERK_SECRET_KEY?.trim()
+      ? process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.trim()
+      : "";
   return (
     <html
       lang="en"
       className={`${fraunces.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} ${notoDevanagari.variable} ${notoTamil.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <AppAuthProvider publishableKey={clerkPk}>{children}</AppAuthProvider>
+      </body>
     </html>
   );
 }

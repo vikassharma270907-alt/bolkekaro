@@ -12,10 +12,11 @@
     "smoke:live": "node scripts/smoke-sarvam.mjs --live"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
     "next": "^15.5.31",
     "pg": "^8.23.1",
-    "react": "19.1.1",
-    "react-dom": "19.1.1",
+    "react": "^19.1.4",
+    "react-dom": "^19.1.4",
     "sarvamai": "^1.1.25"
   },
   "devDependencies": {

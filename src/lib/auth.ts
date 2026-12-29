@@ -1,7 +1,14 @@
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDbSessionUser, hasDatabase } from "./db";
 import type { AuthUser } from "./types";
+
+export function hasClerkConfigured(): boolean {
+  const pk = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() ?? "";
+  const sk = process.env.CLERK_SECRET_KEY?.trim() ?? "";
+  return pk.startsWith("pk_") && sk.startsWith("sk_");
+}
 
 export const ANON_COOKIE_NAME = "bk_cid";
 export const SESSION_COOKIE_NAME = "bk_session";
@@ -246,6 +253,26 @@ export function createStatelessSessionCookie(user: AuthUser): string {
 }
 
 export async function getSessionUser(req: NextRequest): Promise<AuthUser | null> {
+  if (hasClerkConfigured()) {
+    try {
+      const { userId } = await auth();
+      if (userId) {
+        const u = await currentUser();
+        if (u) {
+          const email = u.primaryEmailAddress?.emailAddress ?? "";
+          return {
+            id: `clerk:${userId}`,
+            email,
+            name: u.fullName || u.firstName || email.split("@")[0] || "Builder",
+            picture: u.imageUrl || null,
+          };
+        }
+      }
+    } catch {
+      // Fall through cleanly to legacy cookie or anonymous mode
+    }
+  }
+
   const rawCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!rawCookie) return null;
 
