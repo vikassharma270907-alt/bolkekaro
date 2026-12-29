@@ -3,7 +3,7 @@
 Speak your excuse in Hinglish or an Indian language, get one 2-minute micro-step plus a copy-ready draft.
 
 - **Track:** Stop Procrastinating (Sarvam Year-End Hackathon 2026)
-- **Live:** https://bolkekaro.vercel.app/
+- **Live:** https://bolkekaro.vercel.app/ (Vercel) · https://bolkekaro.onrender.com/ (Render)
 - **Demo video:** https://youtu.be/103sMzOc2kY
 - **GitHub:** https://github.com/vikassharma270907-alt/bolkekaro
 
@@ -12,7 +12,8 @@ Speak your excuse in Hinglish or an Indian language, get one 2-minute micro-step
 1. Open the live demo at https://bolkekaro.vercel.app/.
 2. Pick a **0-credit sample voice note** (`Exam prep block` is pre-selected; **Demo Sample** is a badge, not a button) and click **Break it down ->** — no API key needed.
 3. Or click **Judge BYO Key** in the top bar, paste your key, and click **Use for session** (React memory only — never stored in `localStorage` or cookies; clears on refresh).
-4. Speak or type one excuse (**Record voice (<=15s)**, toggle **Raw STT** / **Dictate ON** for **Dictate clean (<=15s)**, **Scan PDF/photo**, or **Match pattern**), then click **Break it down ->** -> **See my 2-minute step ->** (or **Skip to action ->**) to get your micro-step (**Start 2-min timer** / **Mark done**), ready draft (**Copy draft**), and spoken nudge (**Play nudge** with a key, or **Preview** in Demo Sample mode).
+4. Speak or type one excuse (**Record voice (<=15s)**, toggle **Raw STT** / **Dictate ON** for **Dictate clean (<=15s)**, **Scan PDF/photo**, or **Match pattern**), then click **Break it down ->** -> **See my 2-minute step ->** (or **Skip to action ->**) to get your micro-step (**Start 2-min timer**, **Focus mode** with gentle completion chime, **Mark done** + downloadable PNG **Win Card**), ready draft (**Copy draft** or **Send on WhatsApp**), spoken nudge (**Play nudge** with a key, or **Preview** in Demo Sample mode), and the **Accountability Hub** drawer (**11/11 Sarvam products**).
+5. Click the **done / streak pill** in the top bar to view your daily IST streak and completed wins log (persists in Postgres when `DATABASE_URL` is configured, with automatic `localStorage` fallback when unset).
 
 ## Sarvam AI Stack (11 products, 13 API contracts)
 
@@ -71,6 +72,15 @@ flowchart LR
 2. **In-browser session override:** Click **Judge BYO Key** in the top bar and paste your key. It is stored strictly in **React memory only**, sent over HTTPS via `x-sarvam-key`, never written to `localStorage`, cookies, or logs, and cleared on refresh.
 3. **Zero-credit preview:** Leave `SARVAM_API_KEY` empty to test the full 3-step UX with 3 curated Hinglish/Tanglish Demo Samples (`0` credits used).
 
+## Database & Render Deployment
+
+- **Optional Postgres (`DATABASE_URL`):** `GET/POST /api/wins` stores completed 2-minute wins scoped to a signed `HttpOnly` cookie (`bk_cid`), enforces a 4 KB JSON cap and 200-row cap per client, auto-creates the `wins` table and indexes on first request, and calculates daily IST streaks (`Asia/Kolkata`).
+- **Zero-crash offline fallback:** Leaving `DATABASE_URL` unset keeps Demo Sample mode, Vercel previews, and `next build` working with `localStorage` persistence and an honest status badge (`Saved locally` vs `Synced to Postgres`).
+- **One-click Render Blueprint (`render.yaml`):**
+  - Web service `bolkekaro` (Node runtime, `plan: free`, `region: oregon`, `npm ci && npm run build`, binds `0.0.0.0:${PORT:-3000}`, health check `/api/status`).
+  - Managed Postgres `bolkekaro-db` (`plan: free`, `region: oregon`), automatically wired to `DATABASE_URL` via `fromDatabase` over Render's private network.
+  - Set `SARVAM_API_KEY` in the Render dashboard (optional; app works in Demo Sample mode without it).
+
 ## Verification
 
 ```bash
@@ -102,5 +112,5 @@ SARVAM_API_KEY=... npm run smoke:live   # Live test: Prism, 105B, Bulbul, Embedd
 ## Known Limits
 
 - Live API verification requires a valid `SARVAM_API_KEY`; without one, `/api/unblock` and `/api/similar` fall back to honest Demo Sample mode while `/api/transcribe`, `/api/dictate`, `/api/doc-parse`, `/api/speak`, `/api/translate`, `/api/content-studio`, `/api/voice-agents`, and `/api/cowork` return clear `401` notices.
-- `/api/content-studio`, `/api/voice-agents`, and `/api/cowork` are verified at API/contract level (not wired into the main 3-step UI yet so the core flow stays clean and distraction-free).
-- `done` streak counter and extra translations live in React session state (no database needed for the MVP).
+- In the **Accountability Hub**, Cowork, Voice Agents, and Content Studio run in honest zero-credit preview mode until you paste your own key in **Judge BYO Key** (`x-sarvam-key` is never saved to `localStorage`).
+- Completed wins persist to Postgres whenever `DATABASE_URL` is configured (or `localStorage` automatically when unset); win history is scoped to an anonymous per-browser `clientId` with no account login required.

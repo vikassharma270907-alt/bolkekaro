@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ActionCard } from "@/components/ActionCard";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActionCard, type CompleteWinOutcome } from "@/components/ActionCard";
 import { ExcuseInput } from "@/components/ExcuseInput";
 import { KeyModal } from "@/components/KeyModal";
 import { PipelineTrace } from "@/components/PipelineTrace";
+import { StreakHistoryDrawer } from "@/components/StreakHistoryDrawer";
 import { DEMO_SAMPLES } from "@/lib/fixtures";
-import type { ActionPayload } from "@/lib/types";
+import {
+  getOrCreateClientId,
+  loadWinsWithSync,
+  persistWinWithSync,
+  type SyncMode,
+} from "@/lib/storage";
+import { getIstDayKey } from "@/lib/streak";
+import type { ActionPayload, SupportedLangCode, WinRecord } from "@/lib/types";
 
 type Screen = "capture" | "pipeline" | "action";
 
@@ -35,9 +43,17 @@ export function BolKeKaroApp() {
   const [activePayload, setActivePayload] = useState<ActionPayload>(DEMO_SAMPLES[0]);
   const [unlocked, setUnlocked] = useState(false);
 
-  const [streak, setStreak] = useState(0);
-  const [completedCardKeys, setCompletedCardKeys] = useState<string[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [wins, setWins] = useState<WinRecord[]>([]);
+  const [totalWins, setTotalWins] = useState(0);
+  const [streakDays, setStreakDays] = useState(0);
+  const [syncMode, setSyncMode] = useState<SyncMode>("local");
+  const [savingWin, setSavingWin] = useState(false);
+  const [todayKey, setTodayKey] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   const [isServerKeyConfigured, setIsServerKeyConfigured] = useState(false);
+  const [isDbConfigured, setIsDbConfigured] = useState(false);
   const [byoKey, setByoKey] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -45,28 +61,79 @@ export function BolKeKaroApp() {
   const [errorMessage, setErrorMessage] = useState("");
 
   const keyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    const id = getOrCreateClientId();
+    setClientId(id);
+    setTodayKey(getIstDayKey());
+
+    void loadWinsWithSync(id).then((state) => {
+      setWins(state.wins);
+      setTotalWins(state.totalWins);
+      setStreakDays(state.streakDays);
+      setSyncMode(state.syncMode);
+    });
+
     fetch("/api/status")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { liveConfigured?: boolean } | null) => {
+      .then((data: { liveConfigured?: boolean; databaseConfigured?: boolean } | null) => {
         if (data?.liveConfigured) setIsServerKeyConfigured(true);
+        if (data?.databaseConfigured) setIsDbConfigured(true);
       })
       .catch(() => {
         // Stay honestly in sample mode if status check fails
       });
+
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        setTodayKey(getIstDayKey());
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, []);
 
   const isLiveMode = isServerKeyConfigured || byoKey.length > 0;
   const activeCardKey = getActionCardKey(activePayload);
-  const isActiveCardCompleted = completedCardKeys.includes(activeCardKey);
+  const isActiveCardCompleted =
+    todayKey.length > 0 && wins.some((w) => w.cardKey === activeCardKey && w.dayKey === todayKey);
 
-  function handleCompleteWin() {
-    if (isActiveCardCompleted) return;
-    setCompletedCardKeys((prev) =>
-      prev.includes(activeCardKey) ? prev : [...prev, activeCardKey]
-    );
-    setStreak((prev) => prev + 1);
+  async function handleCompleteWin(details: {
+    microStep: string;
+    languageCode: SupportedLangCode;
+  }): Promise<CompleteWinOutcome | null> {
+    const freshToday = getIstDayKey();
+    setTodayKey(freshToday);
+    if (savingWin || wins.some((w) => w.cardKey === activeCardKey && w.dayKey === freshToday)) {
+      return null;
+    }
+
+    const effectiveId = clientId || getOrCreateClientId();
+    if (!clientId) setClientId(effectiveId);
+
+    setSavingWin(true);
+    try {
+      const state = await persistWinWithSync(effectiveId, {
+        cardKey: activeCardKey,
+        excuseTitle: activePayload.title,
+        microStep: details.microStep,
+        languageCode: details.languageCode,
+        source: activePayload.source,
+      });
+      setWins(state.wins);
+      setTotalWins(state.totalWins);
+      setStreakDays(state.streakDays);
+      setSyncMode(state.syncMode);
+      return {
+        saved: true,
+        syncMode: state.syncMode,
+        totalWins: state.totalWins,
+        duplicate: state.duplicate,
+      };
+    } finally {
+      setSavingWin(false);
+    }
   }
 
   async function handleSubmit(detectedLang?: string) {
@@ -108,6 +175,11 @@ export function BolKeKaroApp() {
     window.setTimeout(() => keyTriggerRef.current?.focus(), 0);
   }
 
+  const handleCloseHistory = useCallback(() => {
+    setHistoryOpen(false);
+    window.setTimeout(() => historyTriggerRef.current?.focus(), 0);
+  }, []);
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -127,10 +199,17 @@ export function BolKeKaroApp() {
         </button>
 
         <div className="topbar-actions">
-          <span className="streak-pill" title="Completed 2-minute wins in this session">
+          <button
+            ref={historyTriggerRef}
+            type="button"
+            className="streak-pill streak-pill-btn"
+            onClick={() => setHistoryOpen(true)}
+            title="View streak and completed 2-minute wins"
+            aria-haspopup="dialog"
+          >
             <span className="dot" aria-hidden="true" />
-            <span>{streak}</span> done
-          </span>
+            <span>{totalWins}</span> done{streakDays > 0 ? ` · ${streakDays}d` : ""}
+          </button>
           <span className={`mode-badge ${isLiveMode ? "live" : "sample"}`}>
             {isLiveMode ? "Live API ready" : "Demo Sample mode"}
           </span>
@@ -226,16 +305,28 @@ export function BolKeKaroApp() {
             payload={activePayload}
             isLiveAvailable={isServerKeyConfigured}
             byoKey={byoKey}
-            streak={streak}
+            streakDays={streakDays}
+            totalWins={totalWins}
+            syncMode={syncMode}
             isCompleted={isActiveCardCompleted}
+            savingWin={savingWin}
             onCompleteWin={handleCompleteWin}
+            onOpenKeyModal={() => setModalOpen(true)}
             onAnotherNote={() => setScreen("capture")}
           />
         )}
       </main>
 
       <footer className="footer">
-        <span>BolKeKaro · Next.js App Router · Sarvam Year-End Hackathon 2026</span>
+        <span>
+          BolKeKaro · Next.js App Router ·{" "}
+          {syncMode === "postgres"
+            ? "Postgres synced"
+            : isDbConfigured && syncMode === "offline"
+              ? "DB unreachable (local backup)"
+              : "Local history backup"}{" "}
+          · Sarvam Year-End Hackathon 2026
+        </span>
         <button type="button" className="link-btn" onClick={() => setModalOpen(true)}>
           Inspect Sample vs Live &amp; Judge Key
         </button>
@@ -247,6 +338,15 @@ export function BolKeKaroApp() {
         byoKey={byoKey}
         onSaveKey={setByoKey}
         onClose={handleCloseModal}
+      />
+
+      <StreakHistoryDrawer
+        open={historyOpen}
+        wins={wins}
+        totalWins={totalWins}
+        streakDays={streakDays}
+        syncMode={syncMode}
+        onClose={handleCloseHistory}
       />
     </div>
   );

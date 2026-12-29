@@ -3,11 +3,23 @@ services:
     name: bolkekaro
     runtime: node
     plan: free
-    buildCommand: bun install --frozen-lockfile && bun run build
-    startCommand: bun run start
+    region: oregon
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start -- -H 0.0.0.0 -p ${PORT:-3000}
     healthCheckPath: /api/status
     envVars:
       - key: SARVAM_API_KEY
         sync: false
       - key: SARVAM_TTS_SPEAKER
         value: shubh_enhi_ads
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bolkekaro-db
+          property: connectionString
+
+databases:
+  - name: bolkekaro-db
+    databaseName: bolkekaro
+    user: bolkekaro_user
+    plan: free
+    region: oregon

@@ -119,3 +119,14 @@ export interface DocParseResponse {
   pageCount?: number;
   message?: string;
 }
+
+export interface WinRecord {
+  id: string;
+  cardKey: string;
+  excuseTitle: string;
+  microStep: string;
+  languageCode: string;
+  source: "live" | "sample" | "cache";
+  dayKey: string;
+  completedAt: string;
+}
